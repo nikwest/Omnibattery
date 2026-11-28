@@ -146,13 +146,10 @@ def test_cheap_hours_at_one_price_stop_less(monkeypatch, prices, soc, usable):
     ([0.13, 0.12, 0.11, 0.10], 2),
 ])
 @pytest.mark.parametrize(("soc", "usable"), [(10.0, 0.3), (40.0, 2.7)])
-def test_cheap_hours_charge_in_one_block_when_the_plan_holds(monkeypatch, prices, expected,
-                                                             soc, usable):
+def test_cheap_hours_charge_in_one_block_when_the_plan_holds(prices, expected, soc, usable):
     # #899 as the engine asks for it in Dynamic Pricing (hold allowed): the
     # block charges on, fills and holds, so a part hour ends it.
     import dataclasses
-
-    from custom_components.omnibattery.pricing import optimizer
 
     request = dataclasses.replace(
         _request(prices + [0.40] * 4, house=[0.05] * 16 + [0.5] * 16, slot_quarters=4,
@@ -164,10 +161,6 @@ def test_cheap_hours_charge_in_one_block_when_the_plan_holds(monkeypatch, prices
     assert _replay(request, plan, held=set(plan.holds), starts=starts) == pytest.approx(
         plan.optimizer_cost, abs=1e-4)
     assert plan.charge_starts == starts[0] == expected
-    if len(set(prices)) == 1 and soc == 40.0:
-        # The start cost is what joins it.
-        monkeypatch.setattr(optimizer, "START_COST_EUR", 0.0)
-        assert optimize_charge(request).plan.charge_starts == 3
 
 
 def test_the_last_charge_of_a_run_keeps_its_quota(monkeypatch):
@@ -411,6 +404,96 @@ def test_slots_left_out_of_the_charge_candidates_still_price_the_plan():
 def _replay_hold(request, plan):
     """``_replay`` with the plan's held slots: the battery covers nothing then."""
     return _replay(request, plan, held=set(plan.holds))
+
+
+def test_957_under_an_unreachable_floor_dear_hours_still_discharge():
+    # #957: 4 Venus (20.5 kWh) at 54.5 %, guaranteed floor 60 % (10 % cutoff),
+    # charge ceiling 0.195, hourly prices from 12:00 all above it: the floor
+    # can't be bought back. Holding at 0.30 makes the house import at 0.30 to
+    # keep energy that would cost at most 0.195 / 0.85 = 0.23 to rebuy.
+    cap = 20.5
+    prices = [0.299, 0.307, 0.261, 0.204] + [0.20] * 8
+    request = _with_hold(_with_floor(_request(
+        prices, slot_quarters=4, house=0.125, cap=cap, soc=54.5,
+        usable=cap * 0.445, room=cap * 0.9, power=10.0, discharge=10.0,
+        threshold=0.195), cap * 0.50, 48))
+    plan = optimize_charge(request).plan
+    assert not plan.allocations  # nothing under the ceiling
+    held = {s.price for s in plan.holds}
+    assert not held & {0.299, 0.307, 0.261}, held
+    assert 0.204 in held  # 0.204 x 0.92 < 0.195 / 0.92: worth less than its rebuy
+    assert _replay_hold(request, plan) == pytest.approx(plan.optimizer_cost, abs=1e-4)
+
+
+def _floor_957(prices, until_quarter, soc=54.5, **kw):
+    cap = 20.5
+    return _with_hold(_with_floor(_request(
+        prices, slot_quarters=4, house=0.125, cap=cap, soc=soc,
+        usable=cap * (soc - 10.0) / 100, room=cap * 0.9, power=10.0, discharge=10.0,
+        threshold=0.195, **kw), cap * 0.50, until_quarter))
+
+
+def test_957_the_floor_ending_inside_the_prices_costs_its_rebuy_not_more():
+    # Tomorrow's prices published (12:00 to 12:00), all above the ceiling, the
+    # sun at 08:00: a kWh short then costs the larger of its rebuy and what it
+    # saves after the sun, not both.
+    prices = [0.299, 0.307, 0.261, 0.204] + [0.22] * 16 + [0.25] * 4
+    request = _floor_957(prices, 80)
+    plan = optimize_charge(request).plan
+    held = {s.price for s in plan.holds}
+    assert not held & {0.299, 0.307, 0.261}, held
+    assert _replay_hold(request, plan) == pytest.approx(plan.optimizer_cost, abs=1e-4)
+
+
+@pytest.mark.parametrize("price", [0.15, 0.195])
+def test_957_under_the_floor_a_slot_at_or_under_the_ceiling_buys_it_back(price):
+    prices = [0.25] * 4 + [price] + [0.25] * 3
+    request = _floor_957(prices, 32)
+    plan = optimize_charge(request).plan
+    assert [a.slot.price for a in plan.allocations] == [price]
+    energy = dict(plan.trajectory)
+    assert energy[T0 + 20 * Q] >= request.floor_kwh - 0.21
+    assert _replay_hold(request, plan) == pytest.approx(plan.optimizer_cost, abs=1e-4)
+
+
+def test_957_a_sun_inside_the_first_slot_still_counts_the_floor():
+    # 07:24, the sun at 07:50, hourly prices: no whole slot ends by the sun,
+    # the floor still buys at 0.15 (the plain plan would not, at 0.16 later).
+    import dataclasses
+    prices = [0.15] + [0.16] * 3
+    request = _floor_957(prices, 2)
+    plain = optimize_charge(dataclasses.replace(request, floor_kwh=0.0, floor_until=None)).plan
+    assert not plain.allocations
+    assert [a.slot.price for a in optimize_charge(request).plan.allocations] == [0.15]
+
+
+def test_957_the_floor_never_spends_what_the_plain_plan_keeps():
+    # A 0.60 hour after the sun: without the floor the plan keeps the battery
+    # through the 0.30 night for it; the floor must not discharge there.
+    import dataclasses
+    prices = [0.30] * 8 + [0.60] * 4
+    request = _floor_957(prices, 32, soc=20.0)
+    plain = optimize_charge(dataclasses.replace(request, floor_kwh=0.0, floor_until=None)).plan
+    plan = optimize_charge(request).plan
+    kept = {s for s in plain.holds if s.end <= T0 + 32 * Q}
+    assert kept and kept <= set(plan.holds)
+
+
+def test_957_2_0td_night_charge_to_the_floor_is_not_eaten_in_valle():
+    # The maintainer's case: 2.0TD, no charge ceiling, floor 60 % until the
+    # sun (08:00). Valle charges to the floor once; the battery must not
+    # spend it in valle and buy it again.
+    prices = [0.08] * 8 + [0.13] * 2 + [0.20] * 4 + [0.13] * 4 + [0.20] * 4 + [0.13] * 2
+    request = _with_hold(_with_floor(_request(
+        prices, slot_quarters=4, house=0.075, cap=10.0, soc=20.0, usable=1.0,
+        room=9.0, power=2.5, discharge=2.5), 5.0, 32))
+    plan = optimize_charge(request).plan
+    starts = []
+    _replay(request, plan, held=set(plan.holds), starts=starts)
+    assert starts[0] == 1
+    energy = [e for t, e in plan.trajectory if t <= T0 + 32 * Q]
+    reached = next(i for i, e in enumerate(energy) if e >= 5.0 - 0.11)
+    assert min(energy[reached:]) >= 5.0 - 0.11, energy
 
 
 def _with_hold(request):
@@ -1389,3 +1472,74 @@ def test_the_plan_never_costs_more_than_no_plan(prices):
     plan = optimize_charge(_with_hold(_request(prices, house=0.25))).plan
     assert plan.plan_saving >= -0.02
 
+
+
+def _tied_run(last=0.116, *, quarters, usable, holding=False):
+    """#958: four hours at one price, a dear hour, then a cheap night."""
+    import dataclasses
+
+    hours = [0.116] * 3 + [last] + [0.20] + [0.079] * 6
+    prices = hours if quarters == 4 else [p for p in hours for _ in range(4)]
+    request = _with_hold(_request(prices, house=0.25, usable=usable, slot_quarters=quarters))
+    return dataclasses.replace(request, holding_now=holding)
+
+
+@pytest.mark.parametrize("quarters", [4, 1])
+@pytest.mark.parametrize("holding", [False, True])
+def test_an_equal_price_run_charges_at_its_end(quarters, holding):
+    # Hold-then-charge pays one start, as charge-then-hold does: the charge
+    # goes to the end of the run, and a nudge in the need does not move it.
+    run_end = T0 + 4 * timedelta(hours=1)
+    for usable in (0.2, 0.21, 0.5, 0.51):
+        plan = optimize_charge(_tied_run(quarters=quarters, usable=usable, holding=holding)).plan
+        assert plan.allocations
+        assert plan.allocations[-1].slot.end == run_end
+        assert all(a.slot.start >= run_end - timedelta(hours=1) for a in plan.allocations)
+
+
+@pytest.mark.parametrize("quarters", [4, 1])
+def test_a_slightly_cheaper_last_hour_of_a_run_gets_the_charge(quarters):
+    # Real money: from normal operation the hold start's waiver after a charge
+    # made the 0.116 first hour win over the 0.114 last one.
+    plan = optimize_charge(_tied_run(0.114, quarters=quarters, usable=0.2)).plan
+    assert {a.slot.price for a in plan.allocations} == {0.114}
+
+
+@pytest.mark.parametrize("usable", [0.5, 0.6])
+def test_a_re_plan_inside_an_unused_hold_keeps_its_charge(usable):
+    # #958: a top-up worth under a cent rides on the hold's paid start. A
+    # re-plan an hour into that hold must see the start as still paid, or the
+    # charge it announced is withdrawn.
+    import dataclasses
+
+    hours = [0.116] * 4 + [0.14] + [0.079] * 6
+
+    def request(start_h, energy, **flags):
+        r = _with_hold(_request(hours[start_h:], house=0.25, usable=energy, slot_quarters=4))
+        return dataclasses.replace(r, **flags)
+
+    first = optimize_charge(request(0, usable)).plan
+    booked = sum(a.planned_battery_kwh for a in first.allocations)
+    assert booked > 0 and first.holds
+    later = T0 + timedelta(hours=1)
+    energy = usable
+    for end, value in first.trajectory:
+        if end > later:
+            break
+        energy = value
+    again = optimize_charge(request(1, energy, holding_now=True, hold_start_unused=True)).plan
+    assert sum(a.planned_battery_kwh for a in again.allocations) == pytest.approx(booked, abs=0.05)
+    # A hold after a charge has no paid start left: the top-up pays its own.
+    spent = optimize_charge(request(1, energy, holding_now=True)).plan
+    assert not spent.allocations
+
+
+def test_the_plan_names_the_holds_whose_paid_start_no_charge_used():
+    # #958: the next evaluation reads these to know whether the hold it finds
+    # still has its start to give to a charge. Holds before the charge do;
+    # a hold after it does not.
+    plan = optimize_charge(_tied_run(quarters=4, usable=0.2)).plan
+    charge = plan.allocations[0].slot
+    before = {s for s in plan.holds if s.end <= charge.start}
+    assert before and before <= plan.paid_holds
+    assert not any(s.start >= charge.start for s in plan.paid_holds)

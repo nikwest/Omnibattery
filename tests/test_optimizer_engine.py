@@ -517,6 +517,68 @@ def test_a_re_plan_while_the_plan_holds_tells_the_optimizer(monkeypatch, status,
     assert outcome.request.holding_now is expected
 
 
+@pytest.mark.parametrize("paid", [True, False, None])
+def test_the_paid_hold_start_comes_from_the_last_plan_and_cannot_be_re_armed(monkeypatch, paid):
+    """#958: the first charge of a hold run takes the hold's start, once. Every
+    evaluation drops the plan's holds first, so a control cycle in that gap
+    sees the hold end and begin again; whether its start is still unused is
+    read from the plan that ordered it, which no cycle changes. None: after a
+    restart there is no such plan, and the charge pays its own start."""
+    from types import SimpleNamespace
+
+    from custom_components.omnibattery import ChargeDischargeController
+    from tests import test_predictive_scenarios as h
+
+    scenario = h.load_scenario(h.SCENARIO_DIR / "834-midnight-reevaluation.json")
+    held = next(s for s in scenario.slots if s.start <= scenario.now < s.end)
+    monkeypatch.setattr(ChargeDischargeController, "_is_battery_manual_owned",
+                        staticmethod(lambda _c: False))
+    real_controller = h._controller
+    box = {}
+
+    def controller(s):
+        c = box["c"] = real_controller(s)
+        c._pricing_mgr = SimpleNamespace(_now=lambda: s.now)
+        c._discharge_reserve_mgr = SimpleNamespace(
+            mark_stale=lambda _reason: None, dynamic_pricing_active=lambda: True,
+            _release_guard=lambda: None)
+        c.set_discharge_block = c.remove_discharge_block = lambda *a, **k: None
+        if paid is not None:
+            c._dp_plan_paid_holds = frozenset({held} if paid else ())
+        # The plan holds, an evaluation drops its holds, the next plan holds
+        # again: three control cycles.
+        for holds in (frozenset({held}), None, frozenset({held})):
+            c._dp_plan_holds = holds
+            ChargeDischargeController._refresh_price_reserve_blocks(c)
+        return c
+
+    monkeypatch.setattr(h, "_controller", controller)
+    outcome = h._run_engine(scenario, monkeypatch)
+    assert outcome.planner == "optimizer"
+    assert outcome.request.holding_now is True
+    assert outcome.request.hold_start_unused is bool(paid)
+    # The new plan's own, for the evaluation after this one.
+    assert box["c"]._dp_plan_paid_holds == outcome.plan.paid_holds
+
+
+def test_a_charge_inside_a_long_hold_stays_put_at_the_re_plan():
+    """#958: a day at one price held from 05:00 to 18:00. The first charge of
+    a hold run takes the hold's start, so every quarter of it costs the same;
+    with no rule for the tie the charge sat at 15:15 in the 00:05 plan and at
+    13:45 an hour later (2.48 and 3.64 kWh booked, the sun of those quarters
+    counted in). A hold wins the tie: the charge waits for the last hour at
+    that price, 23:00, in both."""
+    from datetime import datetime
+
+    from tests import test_predictive_sweep as sw
+
+    case = ("1x10k-800", 60, "flat1.2", "falling-night", True, "sunny", "00:05")
+    assert sw.evaluate_stability(case) == []
+    charged = [a.slot for a in sw.base_run(case, False).plan.allocations]
+    assert charged and charged[0].start >= datetime(2026, 11, 10, 23)
+    assert charged[-1].end == datetime(2026, 11, 11)
+
+
 def test_a_plan_without_charge_keeps_its_projection_for_the_soc_drop_trigger(monkeypatch):
     """Without a charge slot there is no schedule; the SOC-drop re-evaluation
     then fell back to a 30-point drop. The optimizer's trajectory is kept."""
@@ -1296,3 +1358,42 @@ def test_the_plan_s_holds_are_published_without_any_switch(monkeypatch):
     assert holds is not None
     # Hourly slots in this file.
     assert {s.start for s in holds} == {datetime(2026, 11, 11, hour) for hour in (5, 6, 7)}
+
+
+def test_the_paid_hold_start_check_takes_an_aware_now(monkeypatch):
+    """The paid hold slots are kept from the control plan, in naive local time;
+    the Daily Operation projection and the diagnostics refresh run with
+    Home Assistant's aware now. The check whether the slot at now is a paid
+    hold compares them in now's frame instead of raising TypeError (which
+    turned the timeline stale and raised the planner fallback repair)."""
+    from zoneinfo import ZoneInfo
+
+    from tests import test_predictive_scenarios as h
+
+    box = {}
+    real_controller = h._controller
+    monkeypatch.setattr(h, "_controller", lambda s: box.setdefault("c", real_controller(s)))
+    scenario = h.load_scenario(h.SCENARIO_DIR / "834-midnight-reevaluation.json")
+    h._run_engine(scenario, monkeypatch)
+    controller = box["c"]
+    held = next(s for s in scenario.slots if s.start <= scenario.now < s.end)
+    assert held.start.tzinfo is None
+    controller._dp_plan_paid_holds = frozenset({held})
+
+    tz = ZoneInfo("Europe/Berlin")
+    aware_now = scenario.now.replace(tzinfo=tz)
+    aware_slots = [
+        type(s)(s.start.replace(tzinfo=tz), s.end.replace(tzinfo=tz), s.price)
+        for s in scenario.slots
+    ]
+    manager = controller._pricing_mgr
+    manager._planner_fallback_logged = False
+    projection = manager.build_extended_chronological_projection(
+        now=aware_now,
+        slots=aware_slots,
+        base_decision_data=dict(controller._last_decision_data or {}),
+        price_ceiling=None,
+        horizon_end=aware_now.replace(hour=12, minute=0) + timedelta(days=1),
+    )
+    assert projection.plan is not None
+    assert manager._planner_fallback_logged is False

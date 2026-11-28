@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.0.0b3] - 2026-11-27
+
+### Added
+
+- **Anker SOLIX Solarbank Max support** (PR#952): the DC-coupled Max (with PV input) is recognised by its product code and gets its solar power sensor; it used to show up as a Max AC. Thanks to @funonwheels.
+- **Tarifa 2.0TD (Spain) price provider**: Dynamic Pricing for fixed three-period contracts with no price sensor; enter the punta, llano and valle prices and, optionally, the surplus price. Install Home Assistant's Workday integration (country Spain, no province, *Viernes Santo* removed) so national holidays count as valle.
+
+### Changed
+
+- **Dynamic Pricing setup in two screens**: pick the import and (optional) export price providers first; the next screen asks only for what they need, and the Zonneplan export bonus shows only for a Zonneplan export curve.
+- **Predictive Charging status attributes follow the plan in Dynamic Pricing**: `decision_reason` now says what the plan buys from the grid and why (e.g. *Plan: 1.70 kWh from the grid (ok)*), and `deadline_required_kwh`, `flexible_required_kwh`, `deadline_shortfall_kwh`, `total_shortfall_kwh` and `energy_deadlines` are empty, since the plan has no deadlines. `energy_deficit_kwh` stays the energy balance; what the plan buys is `planned_grid_charge_kwh`. Automations reading those attributes must be updated.
+
+### Fixed
+
+- **The plan notification comes back when a price slot stops** (#955): the *Predictive Charging: STARTED* notice no longer stays up after the slot reached its target or was cancelled. Thanks to @ssorgatem.
+- **Net Balance no longer undoes a planned grid charge** (#958): what the plan buys from the grid (or sells, or exports to make room for the sun, or the house buys while the plan holds the battery) counts towards the hour's target, so the balance stops exporting it back for the rest of the hour. New `deliberate_wh` attribute on the Net Balance sensor. Thanks to @ssorgatem.
+- **Equal-price hours charge at the end of the run** (#958): with the plan's holds on, a charge in a run of hours at one price went to its first hour and held the rest; it now goes to the last hours, and a slightly cheaper last hour is no longer passed over. On 15-minute prices the charge now ends right at the end of the run, as it already did with holds off. Hours where the sun still covers the house are the exception: a charge there can still come first, because it leaves the battery slightly fuller for the evening (the next entry keeps it from buying sun that already arrived). Thanks to @ssorgatem.
+- **A grid charge no longer buys what the sun already stored** (#958): the plan is built on the sun after the safety margin, and a slot buys its planned kWh from the SOC it starts at. When the battery is ahead of the plan in the hour before a grid charge, the plan is rebuilt first, so the charge shrinks or is dropped. Thanks to @ssorgatem.
+- **Daily energy sensors no longer step back after a Home Assistant restart** (#956): the daily totals are saved when Home Assistant stops, not only every 5 minutes. **Consumption Profile Capture** no longer has a state class; its old statistics can be deleted in Developer Tools → Statistics. Thanks to @cmseasy.
+- **A night charge for the morning before the sun is no longer dropped an hour before it starts**: the check an hour before each Dynamic Pricing slot weighed the whole day's sun and cancelled the charge the plan booked for dear hours before sunrise (the plan re-booked it some minutes late). It now leaves the plan's charges alone, and the *charging still needed* notice before the slot is no longer sent with the plan, which already lists its charges.
+- **The Daily operation chart no longer goes stale while the plan holds the battery** (#958, PR#964): a time-zone mismatch in the paid-hold check raised a TypeError, leaving the chart without a projection and raising the *planner fallback* repair. Thanks to @anorakophobia.
+- **Guaranteed Minimum SOC no longer holds the battery through dear hours it can't buy back** (#957): with a manual charge price ceiling, the plan discharges under the floor in hours dearer than buying that energy back at the ceiling, and holds in the cheaper ones. Without a ceiling it holds as before. Thanks to @trolli-ch.
+
 ## [2.0.0b2] - 2026-11-25
 
 ### Added

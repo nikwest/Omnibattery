@@ -180,6 +180,11 @@ from .const import (
     CONF_EXPORT_PRICE_INTEGRATION_TYPE,
     CONF_ZONNEPLAN_EXPORT_BONUS_ENABLED,
     DEFAULT_ZONNEPLAN_EXPORT_BONUS_ENABLED,
+    CONF_TD20_PRICE_PUNTA,
+    CONF_TD20_PRICE_LLANO,
+    CONF_TD20_PRICE_VALLE,
+    CONF_TD20_EXPORT_PRICE,
+    CONF_TD20_WORKDAY_ENTITY,
     CONF_AVERAGE_PRICE_SENSOR,
     CONF_DP_PRICE_DISCHARGE_CONTROL,
     CONF_RT_PRICE_DISCHARGE_CONTROL,
@@ -1120,6 +1125,11 @@ class ChargeDischargeController:
         self.predictive_charging_mode = config_entry.data.get(CONF_PREDICTIVE_CHARGING_MODE, PREDICTIVE_MODE_TIME_SLOT)
         self.price_sensor = config_entry.data.get(CONF_PRICE_SENSOR, None)
         self.price_integration_type = config_entry.data.get(CONF_PRICE_INTEGRATION_TYPE, PRICE_INTEGRATION_NORDPOOL)
+        self.td20_price_punta = config_entry.data.get(CONF_TD20_PRICE_PUNTA)
+        self.td20_price_llano = config_entry.data.get(CONF_TD20_PRICE_LLANO)
+        self.td20_price_valle = config_entry.data.get(CONF_TD20_PRICE_VALLE)
+        self.td20_export_price = config_entry.data.get(CONF_TD20_EXPORT_PRICE)
+        self.td20_workday_entity = config_entry.data.get(CONF_TD20_WORKDAY_ENTITY)
         self.max_price_threshold = effective_price_threshold(
             config_entry.data, CONF_MAX_PRICE_THRESHOLD, CONF_MAX_PRICE_THRESHOLD_ENABLED
         )
@@ -1188,6 +1198,8 @@ class ChargeDischargeController:
         self._dp_planning_end: Optional[datetime] = None  # Extended planning horizon of the last evaluation (#710)
         # Tibber is service-based (no price sensor): the engine polls tibber.get_prices
         # and caches the parsed slots here.
+        # 2.0TD: {date: is_workday} answers of workday.check_date, see the engine.
+        self._td20_workdays: dict = {}
         self._tibber_price_slots: list = []
         self._tibber_prices_fetched_at: Optional[datetime] = None
         # The official Nord Pool integration exposes the daily profile through
@@ -1414,6 +1426,7 @@ class ChargeDischargeController:
         # ConsumptionTracker owns its own Stores (consumption history, accumulators,
         # solar T_start). Set from async_setup_entry after the controller exists.
         self._consumption_tracker = None
+        self._accumulation_frozen = False
         self._daily_operation_timeline = None
         self.daily_operation_timeline = None
         self._daily_operation_last_runtime_at: datetime | None = None
@@ -3533,6 +3546,11 @@ class ChargeDischargeController:
         self.predictive_charging_mode = self.config_entry.data.get(CONF_PREDICTIVE_CHARGING_MODE, PREDICTIVE_MODE_TIME_SLOT)
         self.price_sensor = self.config_entry.data.get(CONF_PRICE_SENSOR, None)
         self.price_integration_type = self.config_entry.data.get(CONF_PRICE_INTEGRATION_TYPE, PRICE_INTEGRATION_NORDPOOL)
+        self.td20_price_punta = self.config_entry.data.get(CONF_TD20_PRICE_PUNTA)
+        self.td20_price_llano = self.config_entry.data.get(CONF_TD20_PRICE_LLANO)
+        self.td20_price_valle = self.config_entry.data.get(CONF_TD20_PRICE_VALLE)
+        self.td20_export_price = self.config_entry.data.get(CONF_TD20_EXPORT_PRICE)
+        self.td20_workday_entity = self.config_entry.data.get(CONF_TD20_WORKDAY_ENTITY)
         self.max_price_threshold = effective_price_threshold(
             self.config_entry.data, CONF_MAX_PRICE_THRESHOLD, CONF_MAX_PRICE_THRESHOLD_ENABLED
         )
@@ -3987,6 +4005,15 @@ class ChargeDischargeController:
         merged = dict(self._global_charge_blockers)
         merged.update(self._battery_charge_blockers.get(coordinator, {}))
         return self._serialize_blockers(merged)
+
+    def discharge_held_for_later(self) -> bool:
+        """A plan hold keeps stored energy for later: the house buys now."""
+        if _DAILY_OPERATION_HOLD_SOURCES & set(self._global_discharge_blockers):
+            return True
+        return any(
+            _DAILY_OPERATION_HOLD_SOURCES & set(blocks)
+            for blocks in self._battery_discharge_blockers.values()
+        )
 
     def get_discharge_blockers(self, coordinator=None) -> dict:
         """Return discharge blockers for the requested scope."""
@@ -10296,6 +10323,21 @@ class ChargeDischargeController:
             <= self._max_sensor_stale_s
         )
 
+    async def async_on_homeassistant_stop(self) -> None:
+        """Rest NOM and flush the daily accumulators when Home Assistant stops.
+
+        Home Assistant does not unload the entries when it stops, so without
+        this the restart reloads the last throttled (~5 min) save and the daily
+        TOTAL_INCREASING sensors step backwards (#956). Accumulation is frozen
+        first, so nothing is counted after the save.
+        """
+        self._accumulation_frozen = True
+        try:
+            await self._autonomous_mode_mgr.async_rest_all()
+        finally:
+            if self._consumption_tracker is not None:
+                await self._consumption_tracker.async_save_all()
+
     async def _run_control_cycle(self, now=None):
         """Update the charge/discharge power of the batteries."""
         if DEBUG_CONTROL_LOOP_DETAIL:
@@ -10344,7 +10386,9 @@ class ChargeDischargeController:
 
         # === HOUSEHOLD CONSUMPTION ACCUMULATION ===
         # Run before manual mode check so samples are never lost
-        if self._consumption_tracker is not None:
+        if self._consumption_tracker is not None and not getattr(
+            self, "_accumulation_frozen", False
+        ):
             self._consumption_tracker.handle_accumulator_daily_reset()
             await self._consumption_tracker.accumulate_household_consumption()
             # Exact full-day totals from the real power sensors (panel "Energía hoy")
@@ -10487,6 +10531,14 @@ class ChargeDischargeController:
             # A charge that waits for an autonomous battery to rest has not
             # started: the command is still normal control's.
             if self.grid_charging_active and not self._grid_charge_waiting:
+                # The hour's balance keeps measuring: what the charge buys is
+                # deliberate, not something to export afterwards (#958).
+                balance = getattr(self, "_hourly_balance_mgr", None)
+                if balance is not None:
+                    try:
+                        await balance.async_process(grid_charge=True)
+                    except Exception:  # noqa: BLE001 - the charge must keep its cycle
+                        _LOGGER.debug("Hourly balance failed during a grid charge", exc_info=True)
                 ChargeDischargeController._release_grid_import_cap(self)
                 return
 
@@ -12945,7 +12997,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
     # left in NOM would go on regulating with nobody watching the excluded
     # devices. Setup restores the user's choice.
     async def _on_homeassistant_stop(_event):
-        await controller._autonomous_mode_mgr.async_rest_all()
+        await controller.async_on_homeassistant_stop()
 
     entry.async_on_unload(_call_once(
         hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, _on_homeassistant_stop)

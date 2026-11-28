@@ -154,7 +154,7 @@
           "brand": "Marca de la bateria"
         },
         "data_description": {
-          "brand": "Marstek Venus: Modbus TCP. Zendure SolarFlow: local HTTP (HEMS must be disabled for Omnibattery control). Anker SOLIX Solarbank Max AC / 4 E5000 Pro: Modbus TCP (enable Modbus TCP under Third-Party Control in the Anker app; only one Modbus client at a time). Sessy: local HTTP."
+          "brand": "Marstek Venus: Modbus TCP. Zendure SolarFlow: local HTTP (HEMS must be disabled for Omnibattery control). Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro: Modbus TCP (enable Modbus TCP under Third-Party Control in the Anker app; only one Modbus client at a time). Sessy: local HTTP."
         }
       },
       "battery_connection": {
@@ -452,24 +452,51 @@
           "solar_forecast_sensor": "Sensor que proporciona la predicció de producció solar en kWh (ex: Solcast). Si tens panells solars, configura'l — el sistema només carregarà des de la xarxa quan la previsió solar sigui insuficient. Si no tens panells, deixa'l buit — el sistema carregarà quan la bateria no tingui energia suficient per al dia. No cal si ja has configurat aquest sensor al pas inicial: s'utilitzarà automàticament."
         }
       },
+      "td20_config": {
+        "title": "Tarifa 2.0TD (Espanya)",
+        "description": "Introdueix el preu de l'energia de cada tram del teu contracte, amb impostos. Els trams segueixen el rellotge: vall 00–08, punta 10–14 i 18–22, pla la resta; dissabtes i diumenges són vall tot el dia.\n\n**Festius nacionals:** instal·la la integració **Workday** de Home Assistant només amb el país **Espanya** (sense província, per deixar fora els festius autonòmics i locals), afegeix *Viernes Santo* a **Treure festius** (no té data fixa, així que la 2.0TD no el compta) i tria'n l'entitat a sota. Sense ella només els caps de setmana compten com a vall.",
+        "data": {
+          "td20_price_punta": "Preu punta",
+          "td20_price_llano": "Preu pla",
+          "td20_price_valle": "Preu vall",
+          "td20_export_price": "Preu de l'excedent (opcional)",
+          "td20_workday_entity": "Entitat Workday (opcional)",
+          "export_price_sensor": "Sensor de preu d'injecció/exportació",
+          "zonneplan_export_bonus_enabled": "Aplica la bonificació d'exportació de Zonneplan"
+        },
+        "data_description": {
+          "td20_export_price": "El que et paguen per cada kWh abocat (compensació d'excedents). Deixa-ho buit si no tens compensació contractada.",
+          "td20_workday_entity": "Sensor binari de la integració Workday, configurada per a Espanya sense província.",
+          "export_price_sensor": "Sensor que proporciona els teus preus d'injecció, amb el format del proveïdor d'exportació triat.",
+          "zonneplan_export_bonus_enabled": "Afegeix la bonificació solar de Zonneplan al preu d'exportació amb impostos de l'energia solar: la bonificació són 0,02 €/kWh sobre el preu sense impostos, més un 10%. Només s'aplica entre la sortida i la posta del sol i només si aquest preu més 0,02 € és positiu. L'exportació des de la bateria mai es valora amb la bonificació."
+        }
+      },
       "dynamic_pricing_config": {
         "title": "Càrrega predictiva — Preu dinàmic",
-        "description": "Configura el sensor de preu elèctric i els paràmetres per a la selecció automàtica d'hores barates.",
+        "description": "Tria els teus proveïdors de preu. La pantalla següent només demana el que necessiten.",
         "data": {
           "price_integration_type": "Integració de preus",
-          "price_sensor": "Sensor de preu elèctric",
-          "export_price_sensor": "Sensor de preu d'injecció/exportació (opcional)",
           "export_price_integration_type": "Integració del preu d'exportació (opcional)",
-          "zonneplan_export_bonus_enabled": "Aplica la bonificació d'exportació de Zonneplan",
           "solar_forecast_sensor": "Sensor de predicció solar (kWh)"
         },
         "data_description": {
-          "price_integration_type": "Selecciona la teva integració de preus d'electricitat",
-          "price_sensor": "Sensor que proporciona preus horaris d'electricitat",
-          "export_price_sensor": "Sensor que proporciona els preus d'injecció. Deixa'l buit per fer servir la corba de preus d'importació, que és el correcte quan la injecció es retribueix al preu d'importació (balanç net).",
-          "export_price_integration_type": "Disposició d'atributs del sensor de preu d'exportació. Deixa'l buit per reutilitzar la integració d'importació. Tibber no hi és disponible: està basat en servei i la seva memòria cau pertany a la corba d'importació.",
-          "zonneplan_export_bonus_enabled": "Afegeix la bonificació solar de Zonneplan al preu d'exportació amb impostos de l'energia solar: la bonificació són 0,02 €/kWh sobre el preu sense impostos, més un 10%. Només s'aplica entre la sortida i la posta del sol i només si aquest preu més 0,02 € és positiu. L'exportació des de la bateria mai es valora amb la bonificació. No té efecte si la integració efectiva del preu d'exportació no és Zonneplan.",
+          "price_integration_type": "Selecciona la teva integració de preus d'electricitat. El seu sensor es demana a la pantalla següent; Tibber no en necessita cap (funciona per servei) i la Tarifa 2.0TD (Espanya) demana en canvi els preus de cada període.",
+          "export_price_integration_type": "Només si la injecció es paga diferent de la importació: el proveïdor del teu sensor de preu d'injecció, que es demana a la pantalla següent. Deixa'l buit per valorar la injecció al preu d'importació (balanç net), o al preu d'excedents amb la Tarifa 2.0TD. Tibber no hi és disponible: està basat en servei i la seva memòria cau pertany a la corba d'importació. Per a la bonificació d'exportació de Zonneplan, tria Zonneplan també aquí (pot ser el mateix sensor).",
           "solar_forecast_sensor": "Sensor que proporciona la predicció de producció solar en kWh (ex: Solcast). Si tens panells solars, configura'l — el sistema només carregarà des de la xarxa quan la previsió solar sigui insuficient. Si no tens panells, deixa'l buit — el sistema carregarà quan la bateria no tingui energia suficient per al dia. No cal si ja has configurat aquest sensor al pas inicial: s'utilitzarà automàticament."
+        }
+      },
+      "dynamic_pricing_provider": {
+        "title": "Càrrega predictiva — Sensors de preu",
+        "description": "Tria els sensors dels proveïdors seleccionats a la pantalla anterior.",
+        "data": {
+          "price_sensor": "Sensor de preu elèctric",
+          "export_price_sensor": "Sensor de preu d'injecció/exportació",
+          "zonneplan_export_bonus_enabled": "Aplica la bonificació d'exportació de Zonneplan"
+        },
+        "data_description": {
+          "price_sensor": "Sensor que proporciona preus horaris d'electricitat",
+          "export_price_sensor": "Sensor que proporciona els teus preus d'injecció, amb el format del proveïdor d'exportació triat.",
+          "zonneplan_export_bonus_enabled": "Afegeix la bonificació solar de Zonneplan al preu d'exportació amb impostos de l'energia solar: la bonificació són 0,02 €/kWh sobre el preu sense impostos, més un 10%. Només s'aplica entre la sortida i la posta del sol i només si aquest preu més 0,02 € és positiu. L'exportació des de la bateria mai es valora amb la bonificació."
         }
       },
       "realtime_price_config": {
@@ -706,7 +733,7 @@
       },
       "reconfigure_battery_anker": {
         "title": "Reconfigure battery {battery_num} — Connection (Anker)",
-        "description": "Update connection details for Anker SOLIX Solarbank Max AC / 4 E5000 Pro battery {battery_num}. All other settings are preserved.",
+        "description": "Update connection details for Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro battery {battery_num}. All other settings are preserved.",
         "data": {
           "name": "Name",
           "host": "IP Address",
@@ -897,7 +924,7 @@
       },
       "battery_connection_anker": {
         "title": "Configure battery {battery_num} — Connection (Anker)",
-        "description": "Enter connection details for Anker SOLIX Solarbank Max AC / 4 E5000 Pro battery {battery_num}. Enable Modbus TCP under Third-Party Control in the Anker app first. Only one Modbus client can connect at a time.",
+        "description": "Enter connection details for Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro battery {battery_num}. Enable Modbus TCP under Third-Party Control in the Anker app first. Only one Modbus client can connect at a time.",
         "data": {
           "name": "Name",
           "host": "IP Address",
@@ -952,8 +979,6 @@
       "no_price_data": "El sensor seleccionat no és una font de preus compatible. Nord Pool: selecciona una entitat de la integració oficial o un sensor de HACS amb `raw_today`. PVPC necessita `price_00h` … `price_23h`; CKW, una llista `prices`; EPEX, una llista `data`; i ENTSO-e, una llista `prices_today`.",
       "tibber_unavailable": "La integració Tibber no està instal·lada, o el seu servei `tibber.get_prices` no està disponible. Instal·la i configura Tibber primer.",
       "energyzero_unavailable": "La integració EnergyZero no està instal·lada o el seu servei `energyzero.get_energy_prices` no està disponible. Instal·la i configura EnergyZero primer.",
-      "export_tibber_unsupported": "Tibber cannot be used for the export price curve: it is service-based and its price cache belongs to the import curve. Choose a sensor-based provider instead.",
-      "export_type_required": "Select the export price integration explicitly. The import curve is service-based, so its type cannot be reused for a sensor.",
       "discharge_below_charge": "El preu mínim de descàrrega no pot ser inferior al preu màxim (de càrrega). Posa'l igual o superior, o deixa'l buit per reutilitzar el llindar de càrrega.",
       "host_or_serial_required": "Introdueix una adreça IP (TCP) o la ruta d'un port sèrie (Modbus RTU).",
       "missing_power_sensor": "Selecciona un sensor de potència, o activa Carregador VE sense telemetria i selecciona un sensor d'activitat.",
@@ -1069,7 +1094,7 @@
           "brand": "Marca de la bateria"
         },
         "data_description": {
-          "brand": "Marstek Venus: Modbus TCP. Zendure SolarFlow: local HTTP (HEMS must be disabled for Omnibattery control). Anker SOLIX Solarbank Max AC / 4 E5000 Pro: Modbus TCP (enable Modbus TCP under Third-Party Control in the Anker app; only one Modbus client at a time). Sessy: local HTTP."
+          "brand": "Marstek Venus: Modbus TCP. Zendure SolarFlow: local HTTP (HEMS must be disabled for Omnibattery control). Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro: Modbus TCP (enable Modbus TCP under Third-Party Control in the Anker app; only one Modbus client at a time). Sessy: local HTTP."
         }
       },
       "battery_connection": {
@@ -1361,24 +1386,51 @@
           "solar_forecast_sensor": "Sensor que proporciona la predicció de producció solar en kWh (ex: Solcast). Si tens panells solars, configura'l — el sistema només carregarà des de la xarxa quan la previsió solar sigui insuficient. Si no tens panells, deixa'l buit — el sistema carregarà quan la bateria no tingui energia suficient per al dia. No cal si ja has configurat aquest sensor al pas inicial: s'utilitzarà automàticament."
         }
       },
+      "td20_config": {
+        "title": "Tarifa 2.0TD (Espanya)",
+        "description": "Introdueix el preu de l'energia de cada tram del teu contracte, amb impostos. Els trams segueixen el rellotge: vall 00–08, punta 10–14 i 18–22, pla la resta; dissabtes i diumenges són vall tot el dia.\n\n**Festius nacionals:** instal·la la integració **Workday** de Home Assistant només amb el país **Espanya** (sense província, per deixar fora els festius autonòmics i locals), afegeix *Viernes Santo* a **Treure festius** (no té data fixa, així que la 2.0TD no el compta) i tria'n l'entitat a sota. Sense ella només els caps de setmana compten com a vall.",
+        "data": {
+          "td20_price_punta": "Preu punta",
+          "td20_price_llano": "Preu pla",
+          "td20_price_valle": "Preu vall",
+          "td20_export_price": "Preu de l'excedent (opcional)",
+          "td20_workday_entity": "Entitat Workday (opcional)",
+          "export_price_sensor": "Sensor de preu d'injecció/exportació",
+          "zonneplan_export_bonus_enabled": "Aplica la bonificació d'exportació de Zonneplan"
+        },
+        "data_description": {
+          "td20_export_price": "El que et paguen per cada kWh abocat (compensació d'excedents). Deixa-ho buit si no tens compensació contractada.",
+          "td20_workday_entity": "Sensor binari de la integració Workday, configurada per a Espanya sense província.",
+          "export_price_sensor": "Sensor que proporciona els teus preus d'injecció, amb el format del proveïdor d'exportació triat.",
+          "zonneplan_export_bonus_enabled": "Afegeix la bonificació solar de Zonneplan al preu d'exportació amb impostos de l'energia solar: la bonificació són 0,02 €/kWh sobre el preu sense impostos, més un 10%. Només s'aplica entre la sortida i la posta del sol i només si aquest preu més 0,02 € és positiu. L'exportació des de la bateria mai es valora amb la bonificació."
+        }
+      },
       "dynamic_pricing_config": {
         "title": "Càrrega predictiva — Preu dinàmic",
-        "description": "Configura el sensor de preu elèctric i els paràmetres per a la selecció automàtica d'hores barates.",
+        "description": "Tria els teus proveïdors de preu. La pantalla següent només demana el que necessiten.",
         "data": {
           "price_integration_type": "Integració de preus",
-          "price_sensor": "Sensor de preu elèctric",
-          "export_price_sensor": "Sensor de preu d'injecció/exportació (opcional)",
           "export_price_integration_type": "Integració del preu d'exportació (opcional)",
-          "zonneplan_export_bonus_enabled": "Aplica la bonificació d'exportació de Zonneplan",
           "solar_forecast_sensor": "Sensor de predicció solar (kWh)"
         },
         "data_description": {
-          "price_integration_type": "Selecciona la teva integració de preus d'electricitat",
-          "price_sensor": "Sensor que proporciona preus horaris d'electricitat",
-          "export_price_sensor": "Sensor que proporciona els preus d'injecció. Deixa'l buit per fer servir la corba de preus d'importació, que és el correcte quan la injecció es retribueix al preu d'importació (balanç net).",
-          "export_price_integration_type": "Disposició d'atributs del sensor de preu d'exportació. Deixa'l buit per reutilitzar la integració d'importació. Tibber no hi és disponible: està basat en servei i la seva memòria cau pertany a la corba d'importació.",
-          "zonneplan_export_bonus_enabled": "Afegeix la bonificació solar de Zonneplan al preu d'exportació amb impostos de l'energia solar: la bonificació són 0,02 €/kWh sobre el preu sense impostos, més un 10%. Només s'aplica entre la sortida i la posta del sol i només si aquest preu més 0,02 € és positiu. L'exportació des de la bateria mai es valora amb la bonificació. No té efecte si la integració efectiva del preu d'exportació no és Zonneplan.",
+          "price_integration_type": "Selecciona la teva integració de preus d'electricitat. El seu sensor es demana a la pantalla següent; Tibber no en necessita cap (funciona per servei) i la Tarifa 2.0TD (Espanya) demana en canvi els preus de cada període.",
+          "export_price_integration_type": "Només si la injecció es paga diferent de la importació: el proveïdor del teu sensor de preu d'injecció, que es demana a la pantalla següent. Deixa'l buit per valorar la injecció al preu d'importació (balanç net), o al preu d'excedents amb la Tarifa 2.0TD. Tibber no hi és disponible: està basat en servei i la seva memòria cau pertany a la corba d'importació. Per a la bonificació d'exportació de Zonneplan, tria Zonneplan també aquí (pot ser el mateix sensor).",
           "solar_forecast_sensor": "Sensor que proporciona la predicció de producció solar en kWh (ex: Solcast). Si tens panells solars, configura'l — el sistema només carregarà des de la xarxa quan la previsió solar sigui insuficient. Si no tens panells, deixa'l buit — el sistema carregarà quan la bateria no tingui energia suficient per al dia. No cal si ja has configurat aquest sensor al pas inicial: s'utilitzarà automàticament."
+        }
+      },
+      "dynamic_pricing_provider": {
+        "title": "Càrrega predictiva — Sensors de preu",
+        "description": "Tria els sensors dels proveïdors seleccionats a la pantalla anterior.",
+        "data": {
+          "price_sensor": "Sensor de preu elèctric",
+          "export_price_sensor": "Sensor de preu d'injecció/exportació",
+          "zonneplan_export_bonus_enabled": "Aplica la bonificació d'exportació de Zonneplan"
+        },
+        "data_description": {
+          "price_sensor": "Sensor que proporciona preus horaris d'electricitat",
+          "export_price_sensor": "Sensor que proporciona els teus preus d'injecció, amb el format del proveïdor d'exportació triat.",
+          "zonneplan_export_bonus_enabled": "Afegeix la bonificació solar de Zonneplan al preu d'exportació amb impostos de l'energia solar: la bonificació són 0,02 €/kWh sobre el preu sense impostos, més un 10%. Només s'aplica entre la sortida i la posta del sol i només si aquest preu més 0,02 € és positiu. L'exportació des de la bateria mai es valora amb la bonificació."
         }
       },
       "realtime_price_config": {
@@ -1616,7 +1668,7 @@
       },
       "battery_connection_anker": {
         "title": "Configure battery {battery_num} — Connection (Anker)",
-        "description": "Modify connection details for Anker SOLIX Solarbank Max AC / 4 E5000 Pro battery {battery_num}. Enable Modbus TCP under Third-Party Control in the Anker app first. Only one Modbus client can connect at a time.",
+        "description": "Modify connection details for Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro battery {battery_num}. Enable Modbus TCP under Third-Party Control in the Anker app first. Only one Modbus client can connect at a time.",
         "data": {
           "name": "Name",
           "host": "IP Address",
@@ -1671,8 +1723,6 @@
       "no_price_data": "El sensor seleccionat no és una font de preus compatible. Nord Pool: selecciona una entitat de la integració oficial o un sensor de HACS amb `raw_today`. PVPC necessita `price_00h` … `price_23h`; CKW, una llista `prices`; EPEX, una llista `data`; i ENTSO-e, una llista `prices_today`.",
       "tibber_unavailable": "La integració Tibber no està instal·lada, o el seu servei `tibber.get_prices` no està disponible. Instal·la i configura Tibber primer.",
       "energyzero_unavailable": "La integració EnergyZero no està instal·lada o el seu servei `energyzero.get_energy_prices` no està disponible. Instal·la i configura EnergyZero primer.",
-      "export_tibber_unsupported": "Tibber cannot be used for the export price curve: it is service-based and its price cache belongs to the import curve. Choose a sensor-based provider instead.",
-      "export_type_required": "Select the export price integration explicitly. The import curve is service-based, so its type cannot be reused for a sensor.",
       "discharge_below_charge": "El preu mínim de descàrrega no pot ser inferior al preu màxim (de càrrega). Posa'l igual o superior, o deixa'l buit per reutilitzar el llindar de càrrega.",
       "host_or_serial_required": "Introdueix una adreça IP (TCP) o la ruta d'un port sèrie (Modbus RTU).",
       "missing_power_sensor": "Selecciona un sensor de potència, o activa Carregador VE sense telemetria i selecciona un sensor d'activitat.",
@@ -1744,6 +1794,7 @@
         "entsoe": "ENTSO-e (Plataforma de Transparència)",
         "zonneplan": "Zonneplan",
         "frank_energie": "Frank Energie",
+        "tarifa_20td": "Tarifa 2.0TD (Espanya, 3 trams fixos)",
         "energyzero": "EnergyZero",
         "tibber": "Tibber (basat en servei)",
         "be_electricity_prices": "BE Electricity Prices (Bèlgica, tot inclòs)"

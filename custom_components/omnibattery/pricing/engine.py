@@ -40,6 +40,7 @@ from ..const import (
     PRICE_INTEGRATION_ENERGYZERO,
     PRICE_INTEGRATION_BE_ELECTRICITY,
     PRICE_INTEGRATION_TIBBER,
+    PRICE_INTEGRATION_TD20,
     PRICE_INTEGRATION_ZONNEPLAN,
     ZONNEPLAN_EXPORT_BONUS_RATE,
     ZONNEPLAN_EXPORT_BONUS_FIXED_EUR_PER_KWH,
@@ -247,6 +248,20 @@ _CHRONOLOGICAL_DIAGNOSTIC_KEYS = (
 )
 
 
+def _in_frame_of(value: datetime, now: datetime) -> datetime:
+    """Express a stored control-calendar time in ``now``'s frame.
+
+    The control plan runs on naive local time, the Daily Operation projection
+    and the diagnostics refresh on Home Assistant's aware now; a slot kept
+    from one plan is compared with the other's clock.
+    """
+    if now.tzinfo is None:
+        return value.replace(tzinfo=None)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=now.tzinfo)
+    return value.astimezone(now.tzinfo)
+
+
 def _periods_cover(
     periods: Sequence[SolarForecastPeriod] | None,
     start: datetime,
@@ -297,6 +312,9 @@ class DynamicPricingEvaluationHorizon(Enum):
 SOC_DROP_BELOW_PROJECTION = 3.0
 # The same points above the line re-plan too, once the plan is this old.
 SOC_RISE_MIN_PLAN_AGE = timedelta(hours=1)
+# Within this time before a grid charge the margin's sun counts too (#958).
+# No longer than SOC_RISE_MIN_PLAN_AGE, so it re-plans at most once a slot.
+SOC_RISE_PRE_SLOT = timedelta(hours=1)
 # After the plan's own completion time, how long a pending weekly full charge
 # waits for the manager to see 100 % before the plan is rebuilt: its cutoff
 # check takes seconds, and every minute after the slot the battery covers the
@@ -318,6 +336,9 @@ class PricingManager:
         self._hass = hass
         self._controller = controller
         self._last_dp_notification_key: tuple | None = None
+        # The slot-start notice took the plan's card (#955).
+        self._slot_start_shown = False
+        self._last_dp_plan_args: tuple | None = None
         self._future_price_slots_cache_base: tuple[Any, ...] | None = None
         self._future_price_slots_cache: dict[Any, tuple[PriceSlot, ...]] = {}
         # Why the last sensor parse failed. Only the import caller promotes it
@@ -946,6 +967,13 @@ class PricingManager:
                     return slot.price
             return None
 
+        if self._controller.price_integration_type == PRICE_INTEGRATION_TD20:
+            now = self._now()
+            for slot in self._td20_price_slots():
+                if slot.start <= now < slot.end:
+                    return slot.price
+            return None
+
         if self._controller.price_integration_type == PRICE_INTEGRATION_ENERGYZERO:
             now = self._now()
             for slot in self._energyzero_price_slots(self._controller.price_sensor):
@@ -1218,8 +1246,60 @@ class PricingManager:
                 "Dynamic pricing: nordpool.get_prices_for_date returned no usable slots"
             )
 
+    def _td20_price_slots(self) -> list:
+        """Slots of the Spanish 2.0TD fixed tariff for today and tomorrow."""
+        ctrl = self._controller
+        prices = (ctrl.td20_price_punta, ctrl.td20_price_llano, ctrl.td20_price_valle)
+        if None in prices:
+            return []
+        today = self._now().date()
+        # ponytail: two days, like every other provider; the tariff is known
+        # further ahead, widen this if the planner ever looks past tomorrow.
+        return calculations.td20_price_slots(
+            (today, today + timedelta(days=1)), *prices, ctrl._td20_workdays
+        )
+
+    async def _maybe_refresh_td20_workdays(self) -> None:
+        """Ask the Workday integration whether today and tomorrow are holidays.
+
+        The Workday binary sensor only knows today, and the eve of a holiday is
+        exactly when the all-valle day ahead matters, so the dates are asked
+        through ``workday.check_date``. Without a Workday entity only weekends
+        are valle. One round of calls per day: the answer for a date is fixed.
+        """
+        ctrl = self._controller
+        entity_id = getattr(ctrl, "td20_workday_entity", None)
+        if ctrl.price_integration_type != PRICE_INTEGRATION_TD20 or not entity_id:
+            return
+        today = self._now().date()
+        days = (today, today + timedelta(days=1))
+        if all(day in ctrl._td20_workdays for day in days):
+            return
+        if self._refresh_backoff_active("td20"):
+            return
+        try:
+            workdays = {}
+            for day in days:
+                response = await self._call_price_service(
+                    "workday",
+                    "check_date",
+                    {"entity_id": entity_id, "check_date": day.isoformat()},
+                )
+                workdays[day] = bool(response[entity_id]["workday"])
+        except Exception as exc:  # noqa: BLE001 - weekends-only until it answers
+            failures = self._record_refresh_result("td20", False)
+            (_LOGGER.warning if failures == 1 else _LOGGER.debug)(
+                "Dynamic pricing: workday.check_date on %s failed (%d in a row), "
+                "2.0TD holidays are not applied: %r",
+                entity_id, failures, exc,
+            )
+            return
+        ctrl._td20_workdays = workdays
+        self._record_refresh_result("td20", True)
+
     async def _maybe_refresh_service_prices(self, *, force: bool = False) -> None:
         """Refresh whichever service-based price provider is configured."""
+        await self._maybe_refresh_td20_workdays()
         await self._maybe_refresh_tibber_prices(force=force)
         await self._maybe_refresh_nordpool_prices(force=force)
         await self._maybe_refresh_energyzero_prices(force=force)
@@ -1461,6 +1541,7 @@ class PricingManager:
             price_sensor,
             id(state),
             getattr(state, "last_updated", None),
+            tuple(sorted(getattr(self._controller, "_td20_workdays", {}).items())),
             id(getattr(self._controller, "_tibber_price_slots", None)),
             getattr(self._controller, "_tibber_prices_fetched_at", None),
             id(getattr(self._controller, "_nordpool_price_slots", None)),
@@ -1497,6 +1578,14 @@ class PricingManager:
         """
         controller = self._controller
         entity_id = getattr(controller, "export_price_sensor", None)
+        if not entity_id and self._td20_export_price() is not None:
+            # Flat surplus compensation on the hourly grid of the import curve.
+            slots = self._filter_future_slots(
+                normalize_price_slots(self._td20_price_slots()),
+                horizon_end,
+                now=self._now(),
+            )
+            return [slot._replace(price=self._td20_export_price()) for slot in slots]
         if not entity_id:
             # The import parse writes its own health status, and this caller
             # asks for a short horizon (the solar window), which legitimately
@@ -1520,6 +1609,18 @@ class PricingManager:
         if not solar_bonus:
             return slots
         return self._apply_zonneplan_export_bonus(slots, integration_type, entity_id)
+
+    def _td20_export_price(self) -> float | None:
+        """The flat 2.0TD surplus price, when that tariff is the import curve."""
+        if getattr(self._controller, "price_integration_type", None) != PRICE_INTEGRATION_TD20:
+            return None
+        return getattr(self._controller, "td20_export_price", None)
+
+    def _has_export_curve(self) -> bool:
+        """True when export has its own price: a sensor or the 2.0TD surplus price."""
+        return bool(getattr(self._controller, "export_price_sensor", None)) or (
+            self._td20_export_price() is not None
+        )
 
     def _apply_zonneplan_export_bonus(
         self, slots: list, integration_type: str, entity_id: str | None = None
@@ -1671,6 +1772,11 @@ class PricingManager:
             raw_slots = list(self._controller._tibber_price_slots)
             if not raw_slots:
                 _warn("Dynamic pricing: no Tibber price data cached")
+            return raw_slots, "no_slots"
+        if self._controller.price_integration_type == PRICE_INTEGRATION_TD20:
+            raw_slots = self._td20_price_slots()
+            if not raw_slots:
+                _warn("Dynamic pricing: the 2.0TD period prices are not configured")
             return raw_slots, "no_slots"
         if self._controller.price_integration_type == PRICE_INTEGRATION_ENERGYZERO:
             raw_slots = self._energyzero_price_slots(self._controller.price_sensor)
@@ -2805,7 +2911,7 @@ class PricingManager:
         the import price when a separate export curve (or the Zonneplan sun
         bonus) is configured. Empty keeps the import price.
         """
-        if not getattr(self._controller, "export_price_sensor", None) or not slots:
+        if not self._has_export_curve() or not slots:
             return []
         return self.get_future_export_price_slots(
             horizon_end=max(slot.end for slot in slots)
@@ -3888,6 +3994,13 @@ class PricingManager:
             if decision_data.get("planner") == "optimizer"
             else None
         )
+        # The hold slots that ride on a hold start no charge has used (#958),
+        # for the next evaluation: _clear_plan_orders leaves them alone.
+        self._controller._dp_plan_paid_holds = (
+            frozenset(getattr(plan, "paid_holds", None) or ())
+            if decision_data.get("planner") == "optimizer"
+            else frozenset()
+        )
         self._controller._dp_plan_saving = (
             getattr(plan, "plan_saving", None)
             if decision_data.get("planner") == "optimizer"
@@ -3993,7 +4106,7 @@ class PricingManager:
         overlapping price); without a sensor solar exports at 0 (design §3).
         ``solar_bonus=False`` for battery energy (Zonneplan pays the bonus on
         solar production only)."""
-        if not getattr(self._controller, "export_price_sensor", None) or not slots:
+        if not self._has_export_curve() or not slots:
             return None
         local_end = (
             horizon_end.replace(tzinfo=None)
@@ -4840,6 +4953,13 @@ class PricingManager:
                     holding_now=bool(
                         (getattr(self._controller, "_plan_hold_status", None) or {})
                         .get("held_batteries")
+                    ),
+                    # Read from the last plan, not from a flag a control
+                    # cycle could set again once a charge has used the start;
+                    # after a restart there is none and the charge pays its own.
+                    hold_start_unused=any(
+                        _in_frame_of(s.start, now) <= now < _in_frame_of(s.end, now)
+                        for s in getattr(self._controller, "_dp_plan_paid_holds", None) or ()
                     ),
                 )
             )
@@ -6095,6 +6215,9 @@ class PricingManager:
     ) -> None:
         """Send persistent notification for dynamic pricing evaluation."""
         controller = self._controller
+        # Kept for #955: re-evaluations overwrite _last_decision_data with
+        # dicts the plan formatter cannot read (no planner, no holds).
+        self._last_dp_plan_args = (decision_data, schedule)
         orders = {
             "holds": getattr(controller, "_dp_plan_holds", None),
             "exports": getattr(controller, "_dp_plan_exports", None),
@@ -6145,6 +6268,7 @@ class PricingManager:
             title, message, f"{NOTIFICATION_ID_PREFIX}predictive_charging_evaluation", category
         ):
             self._last_dp_notification_key = key
+            self._slot_start_shown = False
 
     async def _async_create_predictive_notification(
         self, title: str, message: str, notification_id: str, category: str
@@ -6307,7 +6431,7 @@ class PricingManager:
             now=self._now(),
             lang=language(self._hass),
         )
-        await self._async_create_predictive_notification(
+        self._slot_start_shown = await self._async_create_predictive_notification(
             title, message, f"{NOTIFICATION_ID_PREFIX}predictive_charging_evaluation", category
         )
 
@@ -6376,7 +6500,20 @@ class PricingManager:
 
         decision = None
         deficit_needed = False
-        if has_deficit and bool(
+        optimizer_plan = (
+            (getattr(self._controller, "_last_decision_data", None) or {}).get("planner")
+            == "optimizer"
+        )
+        if has_deficit and optimizer_plan:
+            # The optimizer booked this charge against its own quarters; the
+            # scalar balance below counts the whole day's sun and dropped a
+            # night charge meant for the dear morning before it. A battery off
+            # the plan's line re-plans through the SOC trigger instead. No
+            # notification: no balance is taken, and the plan already listed it.
+            deficit_needed = bool(
+                getattr(schedule, "deficit_charging_needed", schedule.charging_needed)
+            )
+        elif has_deficit and bool(
             getattr(schedule, "deficit_charging_needed", schedule.charging_needed)
         ):
             # Same horizon the schedule was last planned on (#710), or its slots
@@ -6665,7 +6802,8 @@ class PricingManager:
             # (2026-11-20: it drew the battery empty at 15 % at 22:45 and left
             # the rest to the grid). Only an optimizer plan, whose rows carry
             # the sun its safety margin took off: a sunny day beats the
-            # margined line by design. Never mid-slot (a re-plan can cut a
+            # margined line by design, except within the hour before a grid
+            # charge (below). Never mid-slot (a re-plan can cut a
             # running charge), and one per plan hour so a battery that cannot
             # follow the plan (held, excluded) re-plans at most hourly.
             rows = getattr(self._controller, "_dp_eval_rows", None)
@@ -6678,6 +6816,22 @@ class PricingManager:
             # ponytail: plain mean SOC against a fleet-energy line, as the
             # downward check; a mixed-size fleet can drift off it on its own.
             margin_sun = sum(row[5] for row in rows if row[1] <= end)
+            schedule = getattr(self._controller, "_dynamic_pricing_schedule", None)
+            purpose_for = getattr(schedule, "purpose_for", None)
+            clock = self._now()
+            if any(
+                clock < slot.start <= clock + SOC_RISE_PRE_SLOT
+                and (
+                    purpose_for is None
+                    or purpose_for(slot) in {SLOT_PURPOSE_DEFICIT, SLOT_PURPOSE_COMBINED}
+                )
+                for slot in getattr(schedule, "selected_slots", ())
+            ):
+                # #958: except before a grid charge. The slot buys its quota
+                # from the SOC it starts at, so the margin's sun already in the
+                # battery would be bought again: re-plan first (at most once a
+                # slot, the window being no longer than the plan-age guard).
+                margin_sun = 0.0
             high = max(projected, at_end) + margin_sun / capacity * 100.0
             return current - high >= SOC_DROP_BELOW_PROJECTION
         schedule = getattr(self._controller, "_dynamic_pricing_schedule", None)
@@ -7866,6 +8020,23 @@ class PricingManager:
                     continue
                 await controller._set_battery_power(coordinator, 0, 0)
         _LOGGER.info("Dynamic pricing: stopped active slot (%s)", reason)
+        if self._slot_start_shown:
+            # #955: the start notice took the plan's card; give it back, or
+            # "STARTED" stays up through the hold that follows. Dismissed
+            # first, so a muted plan category leaves no card behind.
+            self._slot_start_shown = False
+            await async_dismiss(
+                self._hass, f"{NOTIFICATION_ID_PREFIX}predictive_charging_evaluation"
+            )
+            self._last_dp_notification_key = None
+            if self._last_dp_plan_args is not None:
+                decision, schedule = self._last_dp_plan_args
+                try:
+                    await self._send_dynamic_pricing_notification(
+                        decision_data=decision, schedule=schedule
+                    )
+                except Exception:  # noqa: BLE001 - a notice must not stop the control
+                    _LOGGER.debug("Restoring the plan notification failed", exc_info=True)
 
     def _mark_surplus_hold_stale(self, reason: str) -> None:
         """Ask the surplus-absorption plan to rebuild on the next control cycle."""
@@ -8959,7 +9130,8 @@ class PricingManager:
 
         # Tibber has no price sensor (service-based); treat it as a valid price source.
         has_price_source = bool(self._controller.price_sensor) or (
-            self._controller.price_integration_type == PRICE_INTEGRATION_TIBBER
+            self._controller.price_integration_type
+            in (PRICE_INTEGRATION_TIBBER, PRICE_INTEGRATION_TD20)
         )
 
         if mode == PREDICTIVE_MODE_DYNAMIC_PRICING:
