@@ -262,6 +262,7 @@ from .infra.mac_tracking import publishable_macs
 from .infra.device_lookup import get_entry_device
 from .notifications import HEALTH, async_dismiss, async_notify, load_categories, text
 from .tracking.hourly_balance import HourlyBalanceManager
+from .tracking.savings_tracker import SavingsTracker, has_price_source
 from .tracking.non_responsive_tracker import NonResponsiveTracker
 from .tracking.daily_timeline import (
     ACTION_DISCHARGE,
@@ -1426,6 +1427,7 @@ class ChargeDischargeController:
         # ConsumptionTracker owns its own Stores (consumption history, accumulators,
         # solar T_start). Set from async_setup_entry after the controller exists.
         self._consumption_tracker = None
+        self._savings_tracker = None
         self._accumulation_frozen = False
         self._daily_operation_timeline = None
         self.daily_operation_timeline = None
@@ -2074,6 +2076,7 @@ class ChargeDischargeController:
                     max_soc_pct=(
                         100.0
                         if weekly_pending
+                        and not ChargeDischargeController._weekly_skips(self, coordinator)
                         else self._daily_operation_float(
                             getattr(coordinator, "max_soc", 100.0), 100.0
                         )
@@ -4226,15 +4229,30 @@ class ChargeDischargeController:
         if not getattr(self, "weekly_full_charge_enabled", False):
             return False
         target = WEEKDAY_MAP.get(getattr(self, "weekly_full_charge_day", None))
-        return target is not None and (now.weekday() + 1) % 7 == target
+        if target is None or (now.weekday() + 1) % 7 != target:
+            return False
+        # Not when every battery will skip it (full in the last 3 days).
+        fleet_skips = getattr(getattr(self, "_weekly_charge_mgr", None), "fleet_skips", None)
+        return not (callable(fleet_skips) and fleet_skips())
 
     def _weekly_full_charge_pending(self) -> bool:
         """Return True while a weekly full charge still has to reach 100% today."""
         manager = getattr(self, "_weekly_charge_mgr", None)
         return manager is not None and manager.is_active()
 
+    def _weekly_skips(self, coordinator) -> bool:
+        """Return True for a battery this week's full charge leaves out."""
+        skips = getattr(getattr(self, "_weekly_charge_mgr", None), "skips", None)
+        return callable(skips) and bool(skips(coordinator))
+
+    def _weekly_100_for(self, coordinator) -> bool:
+        """Return True while a pending weekly charge takes this battery to 100%."""
+        return ChargeDischargeController._weekly_full_charge_pending(
+            self
+        ) and not ChargeDischargeController._weekly_skips(self, coordinator)
+
     def _weekly_full_charge_gap_kwh(self, coordinators) -> float:
-        """Return the fleet energy gap to 100% while a weekly charge is pending."""
+        """Return the energy gap to 100% of the batteries a pending weekly charge fills."""
         if not ChargeDischargeController._weekly_full_charge_pending(self):
             return 0.0
         return sum(
@@ -4244,6 +4262,7 @@ class ChargeDischargeController:
                 * float(c.data.get("battery_total_energy", 0) or 0.0),
             )
             for c in coordinators
+            if not ChargeDischargeController._weekly_skips(self, c)
         )
 
     def _charge_ceiling_soc(self, coordinator) -> float:
@@ -4253,9 +4272,9 @@ class ChargeDischargeController:
         running the ceiling is 100%, so the energy balance, the predictive grid
         targets and the dispatch limits all size the same cycle instead of the
         planner stopping at max_soc and the weekly routine waiting for solar
-        that may never arrive.
+        that may never arrive. A battery the run skips keeps its max_soc.
         """
-        if ChargeDischargeController._weekly_full_charge_pending(self):
+        if ChargeDischargeController._weekly_100_for(self, coordinator):
             return 100.0
         return float(coordinator.max_soc)
 
@@ -4290,7 +4309,7 @@ class ChargeDischargeController:
         # charging was silently ignored for the whole window. Weekly full charge
         # still wins, as it did when the slot branch was ordered after it.
         slot_cap = ChargeDischargeController._slot_charge_soc_max(self, coordinator)
-        if slot_cap is not None and not ChargeDischargeController._weekly_full_charge_pending(self):
+        if slot_cap is not None and not ChargeDischargeController._weekly_100_for(self, coordinator):
             ceiling = min(ceiling, slot_cap)
 
         if (
@@ -4302,7 +4321,7 @@ class ChargeDischargeController:
             if per_battery_target is not None:
                 return min(ceiling, per_battery_target), "predictive_target"
 
-        if weekly_100_unlocked:
+        if weekly_100_unlocked and not ChargeDischargeController._weekly_skips(self, coordinator):
             return 100, "weekly_full_charge"
 
         if slot_cap is not None:
@@ -4373,7 +4392,7 @@ class ChargeDischargeController:
                 continue
             self.remove_charge_block("bms_cutoff_retry", coordinator=coordinator)
 
-            if weekly_100_unlocked:
+            if weekly_100_unlocked and not self._weekly_skips(coordinator):
                 if coordinator.enable_charge_hysteresis and coordinator._hysteresis_active:
                     _LOGGER.debug("%s: Overriding hysteresis for weekly full charge", coordinator.name)
                 coordinator._hysteresis_active = False
@@ -4988,7 +5007,11 @@ class ChargeDischargeController:
             
             if is_charging:
                 # Check if weekly full charge is active AND 100% is actually unlocked
-                weekly_100_unlocked = self._weekly_full_charge_unlocked()
+                # (not for a battery this week's run skips)
+                weekly_100_unlocked = (
+                    self._weekly_full_charge_unlocked()
+                    and not self._weekly_skips(coordinator)
+                )
 
                 # Determine effective max SOC (respects slot/predictive overrides)
                 effective_max_soc, max_soc_source = self._effective_charge_max_soc(
@@ -6393,6 +6416,7 @@ class ChargeDischargeController:
         log: bool = True,
         window_hours: float | None = None,
         to_slot_end: bool = False,
+        weekly_to_top: bool = False,
     ) -> Optional[dict]:
         """Calculate per-battery grid-only SOC targets for a forecast deficit.
 
@@ -6411,6 +6435,11 @@ class ChargeDischargeController:
         goes to the batteries with time to spare. Otherwise the one with the
         smaller gap reached its share early and stopped, while the other could
         not charge its larger share before the slot ended.
+
+        While a weekly full charge is pending, the batteries it takes to 100 %
+        are served first and a battery it skips gets what is left: the plan
+        counts the charge done once their gap is bought. ``weekly_to_top``
+        (a slot charged to its end) fills that gap whatever the quota.
 
         Returns dict {coordinator: target_soc_%} or None if data is insufficient
         (callers fall back to max_soc behaviour when None is returned).
@@ -6462,6 +6491,13 @@ class ChargeDischargeController:
                 energy_deficit_kwh,
                 total_gap_kwh,
             )
+        weekly = {
+            c: gap for c, gap in gaps.items()
+            if ChargeDischargeController._weekly_100_for(self, c)
+        }
+        weekly_gap_kwh = sum(weekly.values())
+        if weekly_to_top:
+            planned_grid_charge_kwh = max(planned_grid_charge_kwh, weekly_gap_kwh)
         grid_charge_kwh = min(total_gap_kwh, max(0.0, planned_grid_charge_kwh))
 
         # When the guaranteed floor is what asked for this charge, it is also
@@ -6474,11 +6510,25 @@ class ChargeDischargeController:
         ):
             floor_soc = float(getattr(self, "_predictive_min_soc_floor", 0.0) or 0.0)
 
-        shares = {c: (gaps[c] / total_gap_kwh) * grid_charge_kwh for c in gaps}
-        if window_hours is not None:
-            shares = ChargeDischargeController._shares_within_window(
-                self, gaps, grid_charge_kwh, window_hours
-            )
+        def split(gaps: dict, kwh: float) -> dict:
+            total = sum(gaps.values())
+            if total <= 0:
+                return dict.fromkeys(gaps, 0.0)
+            if window_hours is not None:
+                return ChargeDischargeController._shares_within_window(
+                    self, gaps, kwh, window_hours
+                )
+            return {c: (gap / total) * kwh for c, gap in gaps.items()}
+
+        if weekly and len(weekly) < len(gaps):
+            first_kwh = min(grid_charge_kwh, weekly_gap_kwh)
+            shares = split(weekly, first_kwh)
+            shares.update(split(
+                {c: gap for c, gap in gaps.items() if c not in weekly},
+                grid_charge_kwh - first_kwh,
+            ))
+        else:
+            shares = split(gaps, grid_charge_kwh)
 
         targets: dict = {}
         for c in coordinators_with_data:
@@ -6640,6 +6690,7 @@ class ChargeDischargeController:
         planned_kwh = None
         window_hours = None
         to_slot_end = False
+        weekly_to_top = False
         if getattr(self, "predictive_charging_mode", None) == PREDICTIVE_MODE_TIME_SLOT:
             planned_kwh = getattr(self, "_active_time_slot_quota_kwh", None)
         schedule = getattr(self, "_dynamic_pricing_schedule", None)
@@ -6661,7 +6712,8 @@ class ChargeDischargeController:
                     # A pending weekly charge's slot charged to its end runs to
                     # its end or to 100 %: the plan's quota, from a battery
                     # behind the plan, stopped it short of the top.
-                    planned_kwh = math.inf
+                    weekly_to_top = True
+                    planned_kwh = planned_kwh or 0.0
                 if planned_kwh is not None:
                     planned_kwh = max(
                         0.0,
@@ -6674,6 +6726,7 @@ class ChargeDischargeController:
             log=log,
             window_hours=window_hours,
             to_slot_end=to_slot_end,
+            weekly_to_top=weekly_to_top,
         )
         self._predictive_deficit_target_soc = (
             deficit_targets
@@ -10347,6 +10400,11 @@ class ChargeDischargeController:
         # Skip all operations if any coordinator is shutting down (integration unloading)
         if any(c._is_shutting_down for c in self.coordinators):
             return
+        # Before every early return below: they are the exits that skip the
+        # slot's own stop (#955).
+        reconcile_card = getattr(self._pricing_mgr, "reconcile_slot_start_card", None)
+        if reconcile_card is not None:
+            await reconcile_card()
         ChargeDischargeController._sync_calibration_ownership(self)
         self._phase_power_limiter.begin_cycle()
         self._phase_power_limiter.update_degraded_warning()
@@ -10397,6 +10455,9 @@ class ChargeDischargeController:
             await self._consumption_tracker.accumulate_daily_home_energy()
             await self._consumption_tracker.accumulate_daily_grid_energy()
             self._consumption_tracker.maybe_save_accumulators()
+            savings = getattr(self, "_savings_tracker", None)
+            if savings is not None:
+                savings.sample()
 
         # The timeline is a diagnostic boundary. It observes the completed
         # telemetry/profile work and never gates or alters the control cycle.
@@ -12746,6 +12807,11 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
     await consumption_tracker.load_accumulators()
     await consumption_tracker.load_daily_energy()
 
+    # Cost of the day with and without the battery: only with a price source.
+    if has_price_source(controller):
+        controller._savings_tracker = SavingsTracker(hass, controller)
+        await controller._savings_tracker.async_load()
+
     # Restore weekly charge completion state from previous session
     await controller._weekly_charge_mgr.load_state()
     await controller._charge_delay_mgr.load_state()
@@ -13252,6 +13318,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "consumption tracker",
                 controller._consumption_tracker.async_save_all,
             )
+
+        savings = getattr(controller, "_savings_tracker", None)
+        if savings is not None:
+            await _persist("savings", savings.async_save)
 
         if controller:
             timeline = getattr(controller, "_daily_operation_timeline", None)

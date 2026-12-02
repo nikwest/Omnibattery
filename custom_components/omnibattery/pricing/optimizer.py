@@ -143,12 +143,22 @@ def _reached(peaks, ends, deadline, cap):
     return hit
 
 
-def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEvaluationResult:
+def optimize_charge(
+    request: ChronologicalEvaluationRequest, *, reachable: bool = True
+) -> ChronologicalEvaluationResult:
     usable = max(0.0, float(request.usable_initial_kwh))
     cap = usable + max(0.0, float(request.headroom_kwh))
     rte = request.import_value_efficiency or DEFAULT_ROUND_TRIP_EFFICIENCY
     fleet = request.fleet_capacity_kwh
-    bands = _bands(request, cap)
+    # The weekly charge's top: the storage top, or under it when the run
+    # skips a battery (its room stores, but is not part of the 100 %).
+    weekly_top = cap
+    if request.full_by is not None and request.full_headroom_kwh is not None:
+        weekly_top = min(cap, usable + max(0.0, float(request.full_headroom_kwh)))
+    bands = _bands(request, weekly_top)
+    if weekly_top < cap - _FULL_TOL:
+        # Above it the skipped batteries charge at the day's ordinary power.
+        bands += ((weekly_top, max(0.0, float(request.effective_power_kw))),)
     if fleet and request.fleet_soc_pct is not None:
         model = BatteryModel(
             capacity_kwh=fleet,
@@ -191,19 +201,19 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     # the window's end is inside the published prices (D-3); before that the
     # day is planned with the top and the hold, freely.
     e0 = min(usable, cap)
-    if request.full_by is not None and soc_step > 0 and cap > soc_step:
+    if request.full_by is not None and soc_step > 0 and weekly_top > soc_step:
         # Pending at a reading of 100 %: not complete until the batteries say
         # so (a Venus A/D taper counts its BMS cutoff only while commanded to
         # charge). Planned a reading step short, it books a slot to the top.
-        e0 = min(e0, cap - soc_step)
-    pending0 = request.full_by is not None and bool(groups) and e0 < cap - _FULL_TOL
+        e0 = min(e0, weekly_top - soc_step)
+    pending0 = request.full_by is not None and bool(groups) and e0 < weekly_top - _FULL_TOL
     deadline = early = None
     last_k = early_k = -1
     binding = False
     if pending0:
         first_end = groups[0][2][0]
         deadline = max(request.full_by, first_end)
-        early = max(request.full_by - _run_margin(request, model, e0, cap), first_end)
+        early = max(request.full_by - _run_margin(request, model, e0, weekly_top), first_end)
         binding = request.full_by <= groups[-1][2][-1]
 
         def group_of(t):
@@ -211,6 +221,13 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
 
         last_k = group_of(deadline) if binding else len(groups) - 1
         early_k = group_of(early) if binding else -1
+    # An unreachable top (``reachable`` off, see the end): no pending layer and
+    # no shortfall. The done layer plans the window's slots with the weekly
+    # charge's menu, power and ceiling (what the controller runs while it is
+    # pending), and its own holds, starts and bookkeeping.
+    unreachable_k = last_k if pending0 and not reachable else -1
+    if unreachable_k >= 0:
+        pending0 = False
     margin = max(0.0, float(request.import_value_margin or 0.0))
     prices = [s.price for s, quarters, _ends in groups for _ in quarters]
     end_value = min((p for p in prices if p > 0), default=0.0) * model.eff
@@ -228,7 +245,7 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         edges = steps * soc_step - base
         extra += list(edges) + list(edges - soc_step * 1e-4)
     if pending0:
-        extra.append(cap - 2 * _FULL_TOL)  # the value jumps at the top: done / not done
+        extra += [weekly_top, weekly_top - 2 * _FULL_TOL]  # the value jumps at the top: done / not done
     levels = np.unique(np.round(np.concatenate([lattice, extra]), 9))
     levels = levels[(levels >= 0.0) & (levels <= cap + _TOL)]
 
@@ -244,7 +261,9 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         # afternoon otherwise discharges and buys back at a loss); it keeps
         # all the sun (only the delay's export), and neither sells nor makes
         # room nor caps its charges (100 % would not fit).
-        hold_ok = (request.hold_allowed or pending) and not in_risk
+        # An unreachable one holds only as the done layer may (``reachable``
+        # off, see the end).
+        hold_ok = (request.hold_allowed or (pending and reachable)) and not in_risk
         # Normal first: on a tie neither a charge nor a hold is taken.
         options = [None] + ([HOLD] if hold_ok else [])
         # Store first: on a tie the surplus is stored. Never with a charge: the
@@ -274,6 +293,11 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         step = max(QUOTA_STEP_KWH, most / (PENDING_MAX_ASKS if pending else MAX_ASKS))
         asks = [(a, False) for a in list(np.arange(step, most, step)) + [most]]
         asks.append((most + max(soc_step, QUOTA_STEP_KWH), True))
+        if pending and not reachable and not in_risk:
+            # An unreachable top pays no shortfall, so nothing would value
+            # its charge: it charges as far as it may (scenario 905). Not in
+            # a risk: only the floor charge runs there.
+            return [asks[-1]]
         # With the hold allowed a charge may also hold: once its target is
         # reached the battery keeps it instead of covering the rest of the slot.
         holding = [(a, end, True) for a, end in asks] if hold_ok else []
@@ -427,10 +451,13 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         # Published "to the end": a target not reached in the slot, or the
         # battery's top (the controller stops it there; as a plain quota it
         # would round from its own reading and stop short).
-        to_end = (~done | (target >= model.cap - 1e-6)) if target is not None else done
+        # (A pending weekly charge's top is its own: under the battery's when
+        # the run skips a battery.)
+        full = weekly_top if pending else model.cap
+        to_end = (~done | (target >= full - 1e-6)) if target is not None else done
         # Still charging at the slot's end (open, under the top): the next
         # slot's charge goes on without a start (#899, #571).
-        on = (stored > _TOL) & to_end & (np.max(peaks, axis=0) < model.cap - _FULL_TOL)
+        on = (stored > _TOL) & to_end & (np.max(peaks, axis=0) < full - _FULL_TOL)
         return e, cost, decide, stored, to_end, ends, peaks, on, adds
 
     def run_menu(slot, quarters, e, slot_ends, pending=False):
@@ -461,20 +488,28 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         """FULL_PENALTY_EUR per kWh short of the top at the slot's last
         quarter ending by ``by``, unless the top was touched by then."""
         j = max(i for i, end in enumerate(ends) if end <= by)
-        return np.where(_reached(peaks, ends, by, cap), 0.0,
-                        FULL_PENALTY_EUR * np.maximum(cap - path[j], 0.0))
+        return np.where(_reached(peaks, ends, by, weekly_top), 0.0,
+                        FULL_PENALTY_EUR * np.maximum(weekly_top - path[j], 0.0))
 
-    def onward(k, ends, e1, path, peaks, on, done_on, done_off, pending_next):
+    def onward(k, ends, e1, path, peaks, on, done_on, done_off, pending_next,
+               held=False, done_hold=None, pending_hold_next=None):
         """(cost from a pending run's end on, whether it touched the top): the
         done value once full by the window's end, else the pending one; the
         groups holding a binding deadline pay its shortfall, and the charge
-        is over after the window's end. The pending layer pays no start cost;
-        the done one takes the run's own charging bit (off once at the top)."""
-        hit = _reached(peaks, ends, deadline, cap)
-        after = np.where(on, np.interp(e1, levels, done_on), np.interp(e1, levels, done_off))
+        is over after the window's end. The pending layer pays no charge
+        start; the done one takes the run's own charging bit (off once at the
+        top). ``held``: a run of holds and charges is open at the slot's end
+        (the ``*_hold`` values)."""
+        hit = _reached(peaks, ends, deadline, weekly_top)
+        off = np.interp(e1, levels, done_off)
+        still = np.interp(e1, levels, pending_next)
+        if done_hold is not None:
+            off = np.where(held, np.interp(e1, levels, done_hold), off)
+            still = np.where(held, np.interp(e1, levels, pending_hold_next), still)
+        after = np.where(on, np.interp(e1, levels, done_on), off)
         penalty = shortfall(ends, path, peaks, early) if k == early_k else 0.0
         if k < last_k or not binding:
-            return np.where(hit, after, np.interp(e1, levels, pending_next)) + penalty, hit
+            return np.where(hit, after, still) + penalty, hit
         return after + penalty + shortfall(ends, path, peaks, deadline), hit
 
     # Backward pass: values_on / values_off / values_hold[k] = cost-to-go
@@ -483,7 +518,13 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     # START_COST_EUR; a hold from neither that stores nothing HOLD_START_EUR:
     # after a charge the charge start already paid for the change);
     # pending_values[k] the same while a weekly charge is still to complete
-    # (no start cost there). values_paid: holding on a hold start no charge
+    # (no START_COST_EUR there). pending_hold_values[k]: inside a run of
+    # holds and charges (the slot before held, or was still charging, at its
+    # end). Entering one from normal pays HOLD_START_EUR, a hold and a charge
+    # alike: equal-price hours otherwise split the holds (hold, discharge,
+    # hold) and moved them at each re-plan (30 Nov 2026), and with the charge
+    # free a token charge opened the run, or the plan charged at once instead
+    # of holding up to a late charge (#958). values_paid: holding on a hold start no charge
     # has followed yet; the first charge pays its start and refunds the hold's:
     # a run of holds and charges pays one start, so "hold, then charge" costs
     # what "charge, then hold" does and an equal-price run charges late (#958).
@@ -492,6 +533,7 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     values_hold = [values_on[0]]
     values_paid = [values_on[0]]
     pending_values = [values_on[0]]
+    pending_hold_values = [values_on[0]]
 
     def rebought(values):
         """Under the floor a kWh costs the larger of its own value and its
@@ -503,14 +545,17 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     for k in reversed(range(len(groups))):
         slot, quarters, slot_ends = groups[k]
         if k == floor_k:
-            for values in (values_on, values_off, values_hold, values_paid, pending_values):
+            for values in (values_on, values_off, values_hold, values_paid, pending_values,
+                           pending_hold_values):
                 values[-1] = rebought(values[-1])
         nxt_on, nxt_off, nxt_hold = values_on[-1], values_off[-1], values_hold[-1]
         nxt_paid = values_paid[-1]
         nxt_pending = pending_values[-1]
+        nxt_pending_hold = pending_hold_values[-1]
         best_on = best_off = best_hold = best_paid = None
+        weekly = k <= unreachable_k
         for option, (e1, _c, decide, stored, _te, _p, _pk, on, _a) in run_menu(
-                slot, done_quarters[k], levels, slot_ends):
+                slot, quarters if weekly else done_quarters[k], levels, slot_ends, weekly):
             after = np.interp(e1, levels, nxt_off)
             after_paid = after
             hold = 0.0
@@ -538,21 +583,30 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         values_hold.append(best_hold)
         values_paid.append(best_paid)
         best = best_off
+        best_held = best_hold
         if pending0 and k <= last_k:
-            best_pending = None
-            for _option, (e1, _c, decide, _st, _te, path, peaks, on, _a) in run_menu(
+            best_pending = best_pending_hold = None
+            for option, (e1, _c, decide, stored, _te, path, peaks, on, _a) in run_menu(
                     slot, quarters, levels, slot_ends, True):
-                v = decide + onward(k, slot_ends, e1, path, peaks, on, nxt_on, nxt_off,
-                                    nxt_pending)[0]
+                held = ~on if _holds(option) else np.zeros(np.shape(e1), dtype=bool)
+                v_hold = decide + onward(k, slot_ends, e1, path, peaks, on, nxt_on, nxt_off,
+                                         nxt_pending, held | on, nxt_hold, nxt_pending_hold)[0]
+                v = v_hold + HOLD_START_EUR * (held | (stored > _TOL))
                 best_pending = v if best_pending is None else np.minimum(best_pending, v)
+                best_pending_hold = (
+                    v_hold if best_pending_hold is None else np.minimum(best_pending_hold, v_hold)
+                )
             # Full at the slot's start: already done.
-            best = np.where(levels >= cap - _FULL_TOL, best, best_pending)
+            best = np.where(levels >= weekly_top - _FULL_TOL, best, best_pending)
+            best_held = np.where(levels >= weekly_top - _FULL_TOL, best_held, best_pending_hold)
         pending_values.append(best)
+        pending_hold_values.append(best_held)
     values_on.reverse()
     values_off.reverse()
     values_hold.reverse()
     values_paid.reverse()
     pending_values.reverse()
+    pending_hold_values.reverse()
 
     # Forward pass from the exact energy.
     e = e0
@@ -560,6 +614,7 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     allocations: list[SlotAllocation] = []
     holds: list = []
     weekly_holds: list = []
+    weekly_charges: list = []  # charged while the weekly charge is pending (output only)
     paid_holds: list = []  # held on a hold start no charge has used yet (#958)
     exports: list = []
     sales: list = []
@@ -578,15 +633,22 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     starts = hold_starts = 0
     for k, (slot, quarters, ends) in enumerate(groups):
         layer = pending and k <= last_k
+        weekly = layer or k <= unreachable_k  # the weekly charge's menu and model
         chosen = None
-        run_quarters = quarters if layer else done_quarters[k]
+        run_quarters = quarters if weekly else done_quarters[k]
         for option, (e1, c, decide, stored, open_, path, peaks, on, adds) in run_menu(
-                slot, run_quarters, [e], ends, layer):
+                slot, run_quarters, [e], ends, weekly):
             start = held = hold_start = paid_next = False
             if layer:
+                # ``held``: a run of holds and charges is open after the slot.
+                entered = bool(_holds(option) and not on[0]) or bool(stored[0] > _TOL)
+                held = bool((_holds(option) and not on[0]) or on[0])
+                hold_start = entered and not (holding or charging)
                 after, hit = onward(k, ends, e1, path, peaks, on, values_on[k + 1],
-                                    values_off[k + 1], pending_values[k + 1])
-                v, hit = float(decide[0] + after[0]), bool(hit[0])
+                                    values_off[k + 1], pending_values[k + 1],
+                                    np.array([held]), values_hold[k + 1],
+                                    pending_hold_values[k + 1])
+                v, hit = float(decide[0] + after[0] + HOLD_START_EUR * hold_start), bool(hit[0])
             else:
                 start = bool(stored[0] > _TOL) and not charging
                 held = _holds(option) and not on[0]
@@ -625,7 +687,7 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
             paid_holds.append(slot)
         if layer and hit:
             full_at = next(end for end, x in zip(ends, top)
-                           if end <= deadline and x >= cap - _FULL_TOL)
+                           if end <= deadline and x >= weekly_top - _FULL_TOL)
         selling = isinstance(option, tuple) and option[0] in (SELL, ROOM)
         if selling and option[0] == ROOM:
             rooms.append((slot, float(option[1]), float(room_levels[slot.start])))
@@ -636,7 +698,7 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
             # Discharge Reserve); the reserve's are the done layer's.
             (weekly_holds if layer else holds).append(slot)
         if option == EXPORT and (
-            (request.export_choice_allowed and not layer)
+            (request.export_choice_allowed and not weekly)
             or bool(delay.allows(np.array([e]), slot.start, ends[-1])[0])
         ):
             exports.append(slot)
@@ -644,16 +706,18 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
             allocations.append(SlotAllocation(
                 slot,
                 _published_quota(model, soc_step, e,
-                                 None if open_ else float(target_of(e, option[0], slot.start, layer)),
+                                 None if open_ else float(target_of(e, option[0], slot.start, weekly)),
                                  stored),
                 None, "flexible",
                 # Charged to the slot's end or to the top: executing
                 # ``stored`` as a plain quota would stop it early.
                 to_slot_end=open_,
             ))
+            if weekly:  # an unreachable top's window too (PR #973)
+                weekly_charges.append(slot)
         total += c
         # What the battery delivered to the house, per quarter (output only).
-        eff = layer_model[bool(layer)].eff
+        eff = layer_model[weekly].eff
         charged = option not in (None, HOLD, EXPORT) and not selling and stored > _TOL
         holds_here = _holds(option) and not selling and not layer
         s0 = e
@@ -674,6 +738,17 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
         trajectory += list(zip(ends, path))
         if layer and (hit or k >= last_k):
             pending = False
+    if binding and full_at is None and reachable:
+        # The top cannot be reached by the window's end (#880: every quarter
+        # above the Max Price Threshold, too little sun). Each kWh held still
+        # shrank the shortfall, so the plan held the battery through the whole
+        # window for a 100 % it never gets to. Planned again without the
+        # shortfall (the shortfall outweighs any price, so a reachable top is
+        # always reached): the window holds only as the Discharge Reserve may,
+        # a hold has to pay for itself, and every slot where the grid may
+        # charge charges in full (scenario 905). The charge stays pending for
+        # the next run.
+        return optimize_charge(request, reachable=False)
     total -= end_value * e
     # The same start with no plan (the battery covers the house and stores the
     # solar surplus, nothing else), valued the same way: what the plan saves
@@ -726,6 +801,7 @@ def optimize_charge(request: ChronologicalEvaluationRequest) -> ChronologicalEva
     plan.charge_starts = starts
     plan.hold_starts = hold_starts
     plan.weekly_holds = tuple(weekly_holds)
+    plan.weekly_charges = tuple(weekly_charges)
     plan.paid_holds = frozenset(paid_holds)
     plan.weekly_full_at = full_at
     # The plan decided Smart Pre-Discharge (with export prices, design §2.6 A).

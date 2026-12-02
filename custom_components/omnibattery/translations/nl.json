@@ -1316,6 +1316,7 @@
         "title": "Speciaal apparaat {device_num}",
         "description": "Configureer hoe de batterij dit apparaat moet beheren.",
         "data": {
+          "remove_device": "Dit apparaat verwijderen",
           "power_sensor": "Vermogenssensor apparaat",
           "activity_sensor": "Apparaat actief / EV-laadsensor",
           "included_in_consumption": "Verbruik is opgenomen in huisverbruikssensor",
@@ -1328,6 +1329,7 @@
           "remaining_demand_presence_sensor": "Aanwezigheids-entiteit voor de resterende vraag (optioneel)"
         },
         "data_description": {
+          "remove_device": "Verwijdert dit apparaat bij het opslaan; de overige velden van dit formulier worden genegeerd.",
           "power_sensor": "Numerieke vermogenssensor (W) van het apparaat. Optioneel voor EV-laders zonder telemetrie; bestaande configuraties met de statussensor in dit veld blijven ondersteund.",
           "activity_sensor": "Status- of binaire sensor die 'on' of een laadstatus meldt wanneer het apparaat vermogen vraagt. Vereist voor dynamische vermogensregeling en voor een nieuwe EV-lader zonder telemetrie.",
           "included_in_consumption": "✓ AANGEVINKT = Huissensor bevat dit apparaat AL → Batterij zal het NIET voeden (uitgesloten). ✗ NIET AANGEVINKT = Huissensor ziet het niet → Batterij zal het voeden (extra)",
@@ -2013,6 +2015,30 @@
       "system_daily_grid_export_energy": {
         "name": "Dagelijkse Netexport"
       },
+      "system_daily_cost": {
+        "name": "Kosten Vandaag"
+      },
+      "system_daily_cost_without_battery": {
+        "name": "Kosten Vandaag zonder Batterij"
+      },
+      "system_daily_savings": {
+        "name": "Besparing Batterij Vandaag"
+      },
+      "system_total_savings": {
+        "name": "Totale Besparing Batterij"
+      },
+      "system_daily_cost_without_solar": {
+        "name": "Kosten Vandaag zonder Zonnepanelen of Batterij"
+      },
+      "system_daily_solar_savings": {
+        "name": "Besparing Zonnepanelen Vandaag"
+      },
+      "system_total_solar_savings": {
+        "name": "Totale Besparing Zonnepanelen"
+      },
+      "system_savings_history": {
+        "name": "Besparing Deze Maand"
+      },
       "non_responsive_batteries": {
         "name": "Niet-reagerende Batterijen"
       },
@@ -2026,6 +2052,7 @@
           "charge_delayed": "Lading Vertraagd",
           "surplus_price_hold": "Overschot Terugleveren (Goedkoper Moment Verwacht)",
           "price_reserve_hold": "Lading Vasthouden voor Duurdere Uren",
+          "high_price_discharge": "Verkopen aan Net bij Hoge Prijs",
           "waiting_for_solar": "Wachten op Zon",
           "charging_to_setpoint": "Laden naar Instelpunt",
           "capacity_protection": "Capaciteitsbescherming",
@@ -2056,7 +2083,8 @@
           "idle": "Inactief",
           "disabled": "Uitgeschakeld",
           "charging": "Laden naar 100%",
-          "complete": "Voltooid"
+          "complete": "Voltooid",
+          "skipped": "Overgeslagen: batterijen recent vol"
         }
       },
       "charge_delay_status": {
@@ -3178,7 +3206,7 @@
     },
     "use_measured_solar_safety_margin": {
       "name": "Geleerde zonne-veiligheidsmarge gebruiken",
-      "description": "Verwijdert een vaste veiligheidsmarge van de zonneprognose: de planner gebruikt weer de marge die uit de laatste 14 dagen is geleerd (10 % tot er 7 dagen zijn). De waarde-editor van het dashboard roept deze aan via “Gemeten waarde gebruiken”."
+      "description": "Verwijdert een vaste veiligheidsmarge van de zonneprognose: de planner gebruikt weer de marge die uit de laatste 7 dagen is geleerd (10 % tot er 7 dagen zijn). De waarde-editor van het dashboard roept deze aan via “Gemeten waarde gebruiken”."
     }
   }
 }

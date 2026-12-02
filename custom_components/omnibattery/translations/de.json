@@ -1316,6 +1316,7 @@
         "title": "Spezielles Gerät {device_num}",
         "description": "Konfigurieren Sie, wie die Batterie dieses Gerät verwalten soll.",
         "data": {
+          "remove_device": "Dieses Gerät entfernen",
           "power_sensor": "Geräte-Leistungssensor",
           "activity_sensor": "Gerät aktiv / EV-Ladestatussensor",
           "included_in_consumption": "Verbrauch ist im Hausverbrauchssensor enthalten",
@@ -1328,6 +1329,7 @@
           "remaining_demand_presence_sensor": "Anwesenheits-Entität für den Restbedarf (optional)"
         },
         "data_description": {
+          "remove_device": "Löscht dieses Gerät beim Absenden; die übrigen Felder dieses Formulars werden ignoriert.",
           "power_sensor": "Numerischer Leistungssensor (W) des Geräts. Für EV-Ladestationen ohne Leistungstelemetrie optional; bestehende Konfigurationen mit dem Statussensor in diesem Feld bleiben kompatibel.",
           "activity_sensor": "Status- oder Binärsensor, der 'on' oder einen Ladestatus meldet, wenn das Gerät Leistung anfordert. Für die dynamische Leistungsregelung und neue EV-Ladestationen ohne Telemetrie erforderlich.",
           "included_in_consumption": "✓ AKTIVIERT = Haussensor enthält dieses Gerät BEREITS → Batterie wird es NICHT versorgen (ausgeschlossen). ✗ DEAKTIVIERT = Haussensor sieht es nicht → Batterie wird es versorgen (zusätzlich)",
@@ -2013,6 +2015,30 @@
       "system_daily_grid_export_energy": {
         "name": "Tägliche Netzeinspeisung"
       },
+      "system_daily_cost": {
+        "name": "Kosten Heute"
+      },
+      "system_daily_cost_without_battery": {
+        "name": "Kosten Heute ohne Batterie"
+      },
+      "system_daily_savings": {
+        "name": "Ersparnis der Batterie Heute"
+      },
+      "system_total_savings": {
+        "name": "Ersparnis der Batterie Gesamt"
+      },
+      "system_daily_cost_without_solar": {
+        "name": "Kosten Heute ohne Solar und Batterie"
+      },
+      "system_daily_solar_savings": {
+        "name": "Ersparnis der Solaranlage Heute"
+      },
+      "system_total_solar_savings": {
+        "name": "Ersparnis der Solaranlage Gesamt"
+      },
+      "system_savings_history": {
+        "name": "Ersparnis Diesen Monat"
+      },
       "non_responsive_batteries": {
         "name": "Nicht reagierende Batterien"
       },
@@ -2026,6 +2052,7 @@
           "charge_delayed": "Ladung verzögert",
           "surplus_price_hold": "Überschuss Einspeisen (Günstigeres Zeitfenster Folgt)",
           "price_reserve_hold": "Ladung für Teurere Stunden Halten",
+          "high_price_discharge": "Netzverkauf zu Hohem Preis",
           "waiting_for_solar": "Warten auf Solar",
           "charging_to_setpoint": "Laden bis Sollwert",
           "capacity_protection": "Kapazitätsschutz",
@@ -2056,7 +2083,8 @@
           "idle": "Inaktiv",
           "disabled": "Deaktiviert",
           "charging": "Lädt auf 100%",
-          "complete": "Abgeschlossen"
+          "complete": "Abgeschlossen",
+          "skipped": "Übersprungen: Batterien kürzlich voll"
         }
       },
       "charge_delay_status": {
@@ -3178,7 +3206,7 @@
     },
     "use_measured_solar_safety_margin": {
       "name": "Gelernte Solar-Sicherheitsmarge verwenden",
-      "description": "Entfernt eine feste Sicherheitsmarge der Solarprognose: Der Planer nutzt wieder die aus den letzten 14 Tagen gelernte Marge (10 %, bis 7 Tage vorliegen). Der Werteditor des Dashboards ruft sie über „Gemessenen verwenden“ auf."
+      "description": "Entfernt eine feste Sicherheitsmarge der Solarprognose: Der Planer nutzt wieder die aus den letzten 7 Tagen gelernte Marge (10 %, bis 7 Tage vorliegen). Der Werteditor des Dashboards ruft sie über „Gemessenen verwenden“ auf."
     }
   }
 }

@@ -764,6 +764,35 @@ def fleet_charge_power_kw(
     return energy / elapsed if elapsed > 0.0 else None
 
 
+def room_after_drain_kwh(
+    batteries: list[tuple[float, float, float]],
+    energy_kwh: float,
+) -> list[float]:
+    """Room each battery has once the fleet has drained to store ``energy_kwh``.
+
+    ``batteries`` holds ``(room_kwh, full_room_kwh, capacity_kwh)``, the full
+    room being floor to ceiling. Energy beyond the room now fits only after the
+    batteries discharge; each is assumed to lose the same SOC points, which
+    keeps an uneven fleet uneven (never sized above its summed power).
+    """
+    rooms = [max(0.0, room) for room, _full, _cap in batteries]
+    fulls = [max(room, full) for room, (_r, full, _cap) in zip(rooms, batteries)]
+    drain = max(0.0, min(energy_kwh, sum(fulls)) - sum(rooms))
+    open_ = [i for i, (_r, _f, cap) in enumerate(batteries) if cap > 0.0 and rooms[i] < fulls[i]]
+    while drain > 1e-9 and open_:
+        capacity = sum(batteries[i][2] for i in open_)
+        step = min(
+            [drain / capacity]
+            + [(fulls[i] - rooms[i]) / batteries[i][2] for i in open_]
+        )
+        for i in open_:
+            added = step * batteries[i][2]
+            rooms[i] += added
+            drain -= added
+        open_ = [i for i in open_ if rooms[i] < fulls[i] - 1e-9]
+    return rooms
+
+
 def calculate_planned_grid_charge_kwh(
     deficit_kwh: float,
     battery_headroom_kwh: float,
@@ -1237,6 +1266,10 @@ def select_cheapest_slots_by_duration(
 # The learned safety margin: how far the day's first solar forecast fell
 # short of the sun that came, over the last days.
 SOLAR_MARGIN_HISTORY_DAYS = 14
+# The margin reads the last usable days of that history only: with all 14 a
+# bad week held it for two. The rest is kept so that a day left out (batteries
+# full, a late first forecast) does not send it back to the default.
+SOLAR_MARGIN_WINDOW_DAYS = 7
 SOLAR_MARGIN_MIN_DAYS = 7
 SOLAR_MARGIN_PERCENTILE = 0.80
 SOLAR_MARGIN_MAX_PCT = 50.0
@@ -1275,12 +1308,13 @@ def solar_forecast_shortfalls(history) -> list[float]:
 
 def learned_solar_margin_pct(history) -> float | None:
     """The safety margin the last days ask for: the 80th percentile of the
-    forecast's shortfall, a whole % up to 50. None with too few usable days.
+    forecast's shortfall over the last ``SOLAR_MARGIN_WINDOW_DAYS`` usable days,
+    a whole % up to 50. None with too few of them.
 
     A percentile, not the mean: the margin is there for the days the forecast
     misses, and the mean leaves half of them uncovered.
     """
-    shortfalls = sorted(solar_forecast_shortfalls(history))
+    shortfalls = sorted(solar_forecast_shortfalls(history)[-SOLAR_MARGIN_WINDOW_DAYS:])
     if len(shortfalls) < SOLAR_MARGIN_MIN_DAYS:
         return None
     position = SOLAR_MARGIN_PERCENTILE * (len(shortfalls) - 1)

@@ -517,6 +517,28 @@ def test_a_re_plan_while_the_plan_holds_tells_the_optimizer(monkeypatch, status,
     assert outcome.request.holding_now is expected
 
 
+@pytest.mark.parametrize(("details", "expected"), [
+    ({"origin": "plan"}, True), ({"threshold": 0.2}, False)])
+def test_a_re_plan_inside_a_weekly_plan_hold_tells_the_optimizer(monkeypatch, details, expected):
+    """A weekly charge's hold is the weekly blocker, not the reserve's: the
+    hold start cost must not cut it either (30 Nov 2026)."""
+    from tests import test_predictive_scenarios as h
+
+    real_controller = h._controller
+
+    def controller(s):
+        c = real_controller(s)
+        c._global_discharge_blockers = {
+            "weekly_refill_hold": {"reason": "weekly_refill", "details": details}}
+        return c
+
+    monkeypatch.setattr(h, "_controller", controller)
+    scenario = h.load_scenario(h.SCENARIO_DIR / "834-midnight-reevaluation.json")
+    outcome = h._run_engine(scenario, monkeypatch)
+    assert outcome.planner == "optimizer"
+    assert outcome.request.holding_now is expected
+
+
 @pytest.mark.parametrize("paid", [True, False, None])
 def test_the_paid_hold_start_comes_from_the_last_plan_and_cannot_be_re_armed(monkeypatch, paid):
     """#958: the first charge of a hold run takes the hold's start, once. Every
@@ -1111,10 +1133,38 @@ def test_a_weekly_full_charge_day_is_the_optimizer_s(monkeypatch):
     assert not [s for s in c._dp_plan_room.orders if s.start < req.full_by]
 
 
+def test_a_pending_weekly_charge_shows_its_slots_as_weekly_full(monkeypatch):
+    """The slots the plan charges while the 100 % is pending show as
+    ``weekly_full`` in the status attributes and diagnostics; control keeps
+    their own purpose."""
+    from custom_components.omnibattery import diagnostics
+    from custom_components.omnibattery.pricing import (
+        SLOT_PURPOSE_DEFICIT,
+        SLOT_PURPOSE_WEEKLY_FULL,
+        shown_slot_purpose,
+    )
+
+    _outcome, c = _room_engine(monkeypatch, weekly=True)
+    schedule = c._dynamic_pricing_schedule
+    weekly = c._dp_plan_weekly_charges
+    assert weekly
+    assert weekly <= set(schedule.selected_slots)
+    for slot in schedule.selected_slots:
+        assert schedule.purpose_for(slot) != SLOT_PURPOSE_WEEKLY_FULL
+        shown = shown_slot_purpose(c, schedule, slot)
+        if slot in weekly and schedule.purpose_for(slot) == SLOT_PURPOSE_DEFICIT:
+            assert shown == SLOT_PURPOSE_WEEKLY_FULL
+        else:
+            assert shown == schedule.purpose_for(slot)
+    info = diagnostics._dynamic_pricing_info(c)
+    assert SLOT_PURPOSE_WEEKLY_FULL in {s["purpose"] for s in info["selected_slots"]}
+
+
 def test_without_a_weekly_charge_the_request_carries_none(monkeypatch):
     outcome, c = _room_engine(monkeypatch)
     assert outcome.request.full_by is None and outcome.request.charge_curve == ()
     assert c._dp_plan_weekly_holds is None
+    assert c._dp_plan_weekly_charges is None
 
 
 def test_a_plan_that_delays_the_sun_unlocks_the_weekly_ceiling(monkeypatch):

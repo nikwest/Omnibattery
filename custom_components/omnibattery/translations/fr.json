@@ -1316,6 +1316,7 @@
         "title": "Appareil spécial {device_num}",
         "description": "Configurez comment la batterie doit gérer cet appareil.",
         "data": {
+          "remove_device": "Supprimer cet appareil",
           "power_sensor": "Capteur de puissance de l'appareil",
           "activity_sensor": "Capteur appareil actif / charge VE",
           "included_in_consumption": "La consommation est incluse dans le capteur de consommation domestique",
@@ -1328,6 +1329,7 @@
           "remaining_demand_presence_sensor": "Entité de présence pour la demande restante (facultatif)"
         },
         "data_description": {
+          "remove_device": "Supprime cet appareil à la validation ; les autres champs de ce formulaire sont ignorés.",
           "power_sensor": "Capteur numérique de puissance (W) de l'appareil. Facultatif pour les chargeurs VE sans télémétrie ; les configurations existantes ayant enregistré ici le capteur d'état restent compatibles.",
           "activity_sensor": "Capteur d'état ou binaire qui passe à 'on' ou indique la charge lorsque l'appareil demande de la puissance. Requis pour le contrôle dynamique et pour un nouveau chargeur VE sans télémétrie.",
           "included_in_consumption": "✓ COCHÉ = Le capteur domestique INCLUT déjà cet appareil → La batterie ne l'alimentera PAS (exclu). ✗ DÉCOCHÉ = Le capteur domestique ne le voit pas → La batterie l'alimentera (additionnel)",
@@ -2013,6 +2015,30 @@
       "system_daily_grid_export_energy": {
         "name": "Exportation Réseau Quotidienne"
       },
+      "system_daily_cost": {
+        "name": "Coût du Jour"
+      },
+      "system_daily_cost_without_battery": {
+        "name": "Coût du Jour sans Batterie"
+      },
+      "system_daily_savings": {
+        "name": "Économies de la Batterie du Jour"
+      },
+      "system_total_savings": {
+        "name": "Économies Cumulées de la Batterie"
+      },
+      "system_daily_cost_without_solar": {
+        "name": "Coût du Jour sans Panneaux ni Batterie"
+      },
+      "system_daily_solar_savings": {
+        "name": "Économies des Panneaux du Jour"
+      },
+      "system_total_solar_savings": {
+        "name": "Économies Cumulées des Panneaux"
+      },
+      "system_savings_history": {
+        "name": "Économies du Mois"
+      },
       "non_responsive_batteries": {
         "name": "Batteries Non Réactives"
       },
@@ -2026,6 +2052,7 @@
           "charge_delayed": "Charge Retardée",
           "surplus_price_hold": "Export du Surplus (Créneau Moins Cher à Venir)",
           "price_reserve_hold": "Charge Réservée pour les Heures Plus Chères",
+          "high_price_discharge": "Vente au Réseau à Prix Élevé",
           "waiting_for_solar": "En Attente du Solaire",
           "charging_to_setpoint": "Charge jusqu'au Seuil",
           "capacity_protection": "Protection de Capacité",
@@ -2056,7 +2083,8 @@
           "idle": "Inactif",
           "disabled": "Désactivé",
           "charging": "Charge à 100%",
-          "complete": "Terminé"
+          "complete": "Terminé",
+          "skipped": "Ignoré : batteries pleines récemment"
         }
       },
       "charge_delay_status": {
@@ -3178,7 +3206,7 @@
     },
     "use_measured_solar_safety_margin": {
       "name": "Utiliser la marge de sécurité solaire apprise",
-      "description": "Supprime la valeur fixe de la marge de sécurité de la prévision solaire : le planificateur utilise à nouveau la marge apprise sur les 14 derniers jours (10 % tant qu'il n'y a pas 7 jours). L'éditeur de valeur du tableau de bord l'appelle depuis « Utiliser la mesure »."
+      "description": "Supprime la valeur fixe de la marge de sécurité de la prévision solaire : le planificateur utilise à nouveau la marge apprise sur les 7 derniers jours (10 % tant qu'il n'y a pas 7 jours). L'éditeur de valeur du tableau de bord l'appelle depuis « Utiliser la mesure »."
     }
   }
 }

@@ -65,15 +65,16 @@ const I18N = {
     zoomReset: "All",
     infoModel: "Model", infoSoftware: "Software", infoSerial: "Serial", infoInverter: "Inverter", infoPowerModule: "Power module",
     placeholderMsg: "This view is coming in a future phase. For now, use the Overview view.",
+    cardSavings: "Savings today", savCost: "Cost today", savPaid: "Paid", savWithout: "Without battery", savBare: "Without panels or battery", savBattery: "Battery saving", savSolar: "Panels saving", savHomeCover: "Battery covering the house", savGridSale: "Battery sold to the grid", savGridCharge: "Grid charging", savStoredSun: "Sun stored (sale given up)", savPending: "Negative because of stored sun; it evens out when the battery gives it back.", savSolarSelf: "Sun used by the house", savSolarExport: "Surplus (what would sell with no battery)", savDayTotal: "Today's total", savSince: "Since {date}: {value} saved by the battery", savSinceBoth: "Since {date}: battery {battery} · panels {solar} · total {total}", savSellBuy: "Export valued at the buy price (no export price set).", savNoData: "{hours} h without data today.", savHistory: "By month", savMonth: "Month", savColBattery: "Battery", savColSolar: "Panels", savColTotal: "Total", savNetBalance: "Settled per hour (hourly net balance).", savDetails: "Details",
     cardFlow: "Energy flow", cardSoc: "System status", cardDaily: "Energy today",
     cardWeekly: "Weekly energy", cardPower: "Power", cardSocToday: "SOC · today",
     dailyOperationTitle: "Daily operation", dailyOperationInterval: "15 min",
     dailyOperationReal: "Real", dailyOperationCurrent: "Current", dailyOperationForecast: "Forecast",
     dailyOperationStale: "Data may be outdated", dailyOperationNoData: "No daily operation data",
     dailyOperationSolarWindow: "Solar window", dailyOperationSolarCharge: "Solar charge", dailyOperationGridCharge: "Grid charge", dailyOperationDischarge: "Battery discharge", dailyOperationEnergyToBattery: "Energy to battery", dailyOperationEnergyFromBattery: "Energy from battery", dailyOperationCause: "Cause", dailyOperationHourlyBalance: "Hourly net balance", dailyOperationHold: "Battery held in reserve",
-    dailyOperationNotNeeded: "Grid charge not needed", dailyOperationNoAction: "No action", dailyOperationSetpoint: "Until setpoint",
+    dailyOperationNotNeeded: "Grid charge not needed", dailyOperationGridStandby: "Grid charge if the sun falls short", dailyOperationNoAction: "No action", dailyOperationSetpoint: "Until setpoint",
     dailyOperationDelay: "Charge delayed", dailyOperationUnlock: "Estimated unlock: {time}", dailyOperationAxis: "kWh/15 min",
-    dailyOperationSolar: "Solar", dailyOperationConsumption: "Consumption", dailyOperationSoc: "Total SOC", dailyOperationPrice: "Grid price", dailyOperationLearned: "Learned profile",
+    dailyOperationSolar: "Solar", dailyOperationConsumption: "Consumption", dailyOperationSoc: "Total SOC", dailyOperationSocMargin: "SOC with solar margin", dailyOperationPrice: "Grid price", dailyOperationLearned: "Learned profile",
     dailyOperationSinusoidal: "Sinusoidal fallback", dailyOperationGenericFallback: "Fallback estimate", dailyOperationZeroFallback: "Zero-solar fallback", dailyOperationFallback: "Fallback: {reason}", dailyOperationPlan: "Plan",
     dailyOperationObserved: "Observed", dailyOperationProjected: "Projected", dailyOperationPrevious: "Previous",
     dailyOperationNext: "Next", dailyOperationNow: "Now", dailyOperationCoverage: "Coverage", dailyOperationMode: "Mode",
@@ -157,15 +158,16 @@ const I18N = {
     zoomReset: "Todo",
     infoModel: "Modelo", infoSoftware: "Software", infoSerial: "N.º serie", infoInverter: "Inversor", infoPowerModule: "Módulo de potencia",
     placeholderMsg: "Esta vista llegará en una próxima fase. Por ahora, usa la vista Resumen.",
+    cardSavings: "Ahorro de hoy", savCost: "Coste de hoy", savPaid: "Pagado", savWithout: "Sin batería", savBare: "Sin placas ni batería", savBattery: "Ahorro de la batería", savSolar: "Ahorro de las placas", savHomeCover: "Cubrir la casa con la batería", savGridSale: "Venta a red desde la batería", savGridCharge: "Carga de red", savStoredSun: "Sol guardado (venta a la que se renuncia)", savPending: "En negativo por el sol guardado; se compensa cuando la batería lo devuelva.", savSolarSelf: "Sol consumido en casa", savSolarExport: "Excedente (lo que se vendería sin batería)", savDayTotal: "Total de hoy", savSince: "Desde el {date}: {value} de ahorro de la batería", savSinceBoth: "Desde el {date}: batería {battery} · placas {solar} · total {total}", savSellBuy: "Exportación valorada al precio de compra (no hay precio de venta).", savNoData: "{hours} h sin datos hoy.", savHistory: "Por meses", savMonth: "Mes", savColBattery: "Batería", savColSolar: "Placas", savColTotal: "Total", savNetBalance: "Liquidado por horas (balance neto horario).", savDetails: "Detalles",
     cardFlow: "Flujo de energía", cardSoc: "Estado del sistema", cardDaily: "Energía hoy",
     cardWeekly: "Energía semanal", cardPower: "Potencias", cardSocToday: "SOC · hoy",
     dailyOperationTitle: "Operación diaria", dailyOperationInterval: "15 min",
     dailyOperationReal: "Real", dailyOperationCurrent: "Actual", dailyOperationForecast: "Previsto",
     dailyOperationStale: "Datos posiblemente obsoletos", dailyOperationNoData: "Sin datos de operación diaria",
     dailyOperationSolarWindow: "Ventana solar", dailyOperationSolarCharge: "Carga solar", dailyOperationGridCharge: "Carga de red", dailyOperationDischarge: "Descarga de batería", dailyOperationEnergyToBattery: "Energía a batería", dailyOperationEnergyFromBattery: "Energía desde batería", dailyOperationCause: "Causa", dailyOperationHourlyBalance: "Balance neto horario", dailyOperationHold: "Batería en reserva",
-    dailyOperationNotNeeded: "Carga de red no necesaria", dailyOperationNoAction: "Sin acción", dailyOperationSetpoint: "Hasta el setpoint",
+    dailyOperationNotNeeded: "Carga de red no necesaria", dailyOperationGridStandby: "Carga de red si falta sol", dailyOperationNoAction: "Sin acción", dailyOperationSetpoint: "Hasta el setpoint",
     dailyOperationDelay: "Carga retrasada", dailyOperationUnlock: "Desbloqueo estimado: {time}", dailyOperationAxis: "kWh/15 min",
-    dailyOperationSolar: "Solar", dailyOperationConsumption: "Consumo", dailyOperationSoc: "SOC total", dailyOperationPrice: "Precio de red", dailyOperationLearned: "Perfil aprendido",
+    dailyOperationSolar: "Solar", dailyOperationConsumption: "Consumo", dailyOperationSoc: "SOC total", dailyOperationSocMargin: "SOC con margen solar", dailyOperationPrice: "Precio de red", dailyOperationLearned: "Perfil aprendido",
     dailyOperationSinusoidal: "Curva sinusoidal alternativa", dailyOperationGenericFallback: "Estimación alternativa", dailyOperationZeroFallback: "Previsión solar nula", dailyOperationFallback: "Estimación alternativa: {reason}", dailyOperationPlan: "Plan",
     dailyOperationObserved: "Observado", dailyOperationProjected: "Previsto", dailyOperationPrevious: "Anterior",
     dailyOperationNext: "Siguiente", dailyOperationNow: "Ahora", dailyOperationCoverage: "Cobertura", dailyOperationMode: "Modo",
@@ -250,15 +252,16 @@ const I18N = {
     zoomReset: "Tot",
     infoModel: "Model", infoSoftware: "Programari", infoSerial: "Núm. sèrie", infoInverter: "Inversor", infoPowerModule: "Mòdul de potència",
     placeholderMsg: "Aquesta vista arribarà en una fase futura. De moment, fes servir la vista Resum.",
+    cardSavings: "Estalvi d'avui", savCost: "Cost d'avui", savPaid: "Pagat", savWithout: "Sense bateria", savBare: "Sense plaques ni bateria", savBattery: "Estalvi de la bateria", savSolar: "Estalvi de les plaques", savHomeCover: "Cobrir la casa amb la bateria", savGridSale: "Venda a xarxa des de la bateria", savGridCharge: "Càrrega de xarxa", savStoredSun: "Sol guardat (venda a la qual es renuncia)", savPending: "En negatiu pel sol guardat; es compensa quan la bateria el torni.", savSolarSelf: "Sol consumit a casa", savSolarExport: "Excedent (el que es vendria sense bateria)", savDayTotal: "Total d'avui", savSince: "Des del {date}: {value} d'estalvi de la bateria", savSinceBoth: "Des del {date}: bateria {battery} · plaques {solar} · total {total}", savSellBuy: "Exportació valorada al preu de compra (no hi ha preu de venda).", savNoData: "{hours} h sense dades avui.", savHistory: "Per mesos", savMonth: "Mes", savColBattery: "Bateria", savColSolar: "Plaques", savColTotal: "Total", savNetBalance: "Liquidat per hores (balanç net horari).", savDetails: "Detalls",
     cardFlow: "Flux d'energia", cardSoc: "Estat del sistema", cardDaily: "Energia avui",
     cardWeekly: "Energia setmanal", cardPower: "Potències", cardSocToday: "SOC · avui",
     dailyOperationTitle: "Operació diària", dailyOperationInterval: "15 min",
     dailyOperationReal: "Real", dailyOperationCurrent: "Actual", dailyOperationForecast: "Previst",
     dailyOperationStale: "Dades possiblement obsoletes", dailyOperationNoData: "Sense dades d'operació diària",
     dailyOperationSolarWindow: "Finestra solar", dailyOperationSolarCharge: "Càrrega solar", dailyOperationGridCharge: "Càrrega de xarxa", dailyOperationDischarge: "Descàrrega de bateria", dailyOperationEnergyToBattery: "Energia a la bateria", dailyOperationEnergyFromBattery: "Energia des de la bateria", dailyOperationCause: "Causa", dailyOperationHourlyBalance: "Balanç net horari", dailyOperationHold: "Bateria en reserva",
-    dailyOperationNotNeeded: "Càrrega de xarxa no necessària", dailyOperationNoAction: "Sense acció", dailyOperationSetpoint: "Fins al setpoint",
+    dailyOperationNotNeeded: "Càrrega de xarxa no necessària", dailyOperationGridStandby: "Càrrega de xarxa si falta sol", dailyOperationNoAction: "Sense acció", dailyOperationSetpoint: "Fins al setpoint",
     dailyOperationDelay: "Càrrega retardada", dailyOperationUnlock: "Desbloqueig estimat: {time}", dailyOperationAxis: "kWh/15 min",
-    dailyOperationSolar: "Solar", dailyOperationConsumption: "Consum", dailyOperationSoc: "SOC total", dailyOperationPrice: "Preu de xarxa", dailyOperationLearned: "Perfil après",
+    dailyOperationSolar: "Solar", dailyOperationConsumption: "Consum", dailyOperationSoc: "SOC total", dailyOperationSocMargin: "SOC amb marge solar", dailyOperationPrice: "Preu de xarxa", dailyOperationLearned: "Perfil après",
     dailyOperationSinusoidal: "Corba sinusoidal alternativa", dailyOperationGenericFallback: "Estimació alternativa", dailyOperationZeroFallback: "Previsió solar nul·la", dailyOperationFallback: "Estimació alternativa: {reason}", dailyOperationPlan: "Pla",
     dailyOperationObserved: "Observat", dailyOperationProjected: "Previst", dailyOperationPrevious: "Anterior",
     dailyOperationNext: "Següent", dailyOperationNow: "Ara", dailyOperationCoverage: "Cobertura", dailyOperationMode: "Mode",
@@ -338,15 +341,16 @@ const I18N = {
     zoomReset: "Alles",
     infoModel: "Modell", infoSoftware: "Software", infoSerial: "Seriennr.", infoInverter: "Wechselrichter", infoPowerModule: "Leistungsmodul",
     placeholderMsg: "Diese Ansicht kommt in einer späteren Phase. Nutze vorerst die Übersicht.",
+    cardSavings: "Ersparnis heute", savCost: "Kosten heute", savPaid: "Bezahlt", savWithout: "Ohne Batterie", savBare: "Ohne Solar und Batterie", savBattery: "Ersparnis der Batterie", savSolar: "Ersparnis der Solaranlage", savHomeCover: "Haus aus der Batterie versorgt", savGridSale: "Aus der Batterie ins Netz verkauft", savGridCharge: "Netzladung", savStoredSun: "Gespeicherte Sonne (entgangener Verkauf)", savPending: "Negativ wegen gespeicherter Sonne; gleicht sich aus, wenn die Batterie sie abgibt.", savSolarSelf: "Im Haus verbrauchte Sonne", savSolarExport: "Überschuss (Verkauf ohne Batterie)", savDayTotal: "Gesamt heute", savSince: "Seit {date}: {value} durch die Batterie gespart", savSinceBoth: "Seit {date}: Batterie {battery} · Solar {solar} · gesamt {total}", savSellBuy: "Einspeisung zum Bezugspreis bewertet (kein Einspeisepreis gesetzt).", savNoData: "{hours} h ohne Daten heute.", savHistory: "Nach Monaten", savMonth: "Monat", savColBattery: "Batterie", savColSolar: "Solar", savColTotal: "Gesamt", savNetBalance: "Stundenweise abgerechnet (stündliche Saldierung).", savDetails: "Details",
     cardFlow: "Energiefluss", cardSoc: "Systemstatus", cardDaily: "Energie heute",
     cardWeekly: "Wochenenergie", cardPower: "Leistung", cardSocToday: "SOC · heute",
     dailyOperationTitle: "Tagesbetrieb", dailyOperationInterval: "15 Min.",
     dailyOperationReal: "Ist", dailyOperationCurrent: "Aktuell", dailyOperationForecast: "Prognose",
     dailyOperationStale: "Daten möglicherweise veraltet", dailyOperationNoData: "Keine Tagesbetriebsdaten",
     dailyOperationSolarWindow: "Solarfenster", dailyOperationSolarCharge: "Solarladung", dailyOperationGridCharge: "Netzladung", dailyOperationDischarge: "Batterieentladung", dailyOperationEnergyToBattery: "Energie zur Batterie", dailyOperationEnergyFromBattery: "Energie aus der Batterie", dailyOperationCause: "Ursache", dailyOperationHourlyBalance: "Stündlicher Netzausgleich", dailyOperationHold: "Batterie in Reserve",
-    dailyOperationNotNeeded: "Keine Netzladung erforderlich", dailyOperationNoAction: "Keine Aktion", dailyOperationSetpoint: "Bis zum Sollwert",
+    dailyOperationNotNeeded: "Keine Netzladung erforderlich", dailyOperationGridStandby: "Netzladung, falls die Sonne nicht reicht", dailyOperationNoAction: "Keine Aktion", dailyOperationSetpoint: "Bis zum Sollwert",
     dailyOperationDelay: "Laden verzögert", dailyOperationUnlock: "Voraussichtliche Freigabe: {time}", dailyOperationAxis: "kWh/15 Min.",
-    dailyOperationSolar: "Solar", dailyOperationConsumption: "Verbrauch", dailyOperationSoc: "Gesamt-SOC", dailyOperationPrice: "Netzpreis", dailyOperationLearned: "Gelerntes Profil",
+    dailyOperationSolar: "Solar", dailyOperationConsumption: "Verbrauch", dailyOperationSoc: "Gesamt-SOC", dailyOperationSocMargin: "SOC mit Solarmarge", dailyOperationPrice: "Netzpreis", dailyOperationLearned: "Gelerntes Profil",
     dailyOperationSinusoidal: "Sinusförmige Ersatzkurve", dailyOperationGenericFallback: "Ersatzprognose", dailyOperationZeroFallback: "Solarprognose ohne Ertrag", dailyOperationFallback: "Ersatzprognose: {reason}", dailyOperationPlan: "Plan",
     dailyOperationObserved: "Beobachtet", dailyOperationProjected: "Prognostiziert", dailyOperationPrevious: "Zurück",
     dailyOperationNext: "Weiter", dailyOperationNow: "Jetzt", dailyOperationCoverage: "Abdeckung", dailyOperationMode: "Modus",
@@ -426,15 +430,16 @@ const I18N = {
     zoomReset: "Tout",
     infoModel: "Modèle", infoSoftware: "Logiciel", infoSerial: "N° série", infoInverter: "Onduleur", infoPowerModule: "Module de puissance",
     placeholderMsg: "Cette vue arrivera dans une phase ultérieure. Pour l'instant, utilisez la vue Résumé.",
+    cardSavings: "Économies du jour", savCost: "Coût du jour", savPaid: "Payé", savWithout: "Sans batterie", savBare: "Sans panneaux ni batterie", savBattery: "Économie de la batterie", savSolar: "Économie des panneaux", savHomeCover: "Maison couverte par la batterie", savGridSale: "Vente au réseau depuis la batterie", savGridCharge: "Charge réseau", savStoredSun: "Soleil stocké (vente abandonnée)", savPending: "Négatif à cause du soleil stocké ; compensé quand la batterie le restitue.", savSolarSelf: "Soleil consommé par la maison", savSolarExport: "Surplus (ce qui se vendrait sans batterie)", savDayTotal: "Total du jour", savSince: "Depuis le {date} : {value} économisés par la batterie", savSinceBoth: "Depuis le {date} : batterie {battery} · panneaux {solar} · total {total}", savSellBuy: "Export valorisé au prix d'achat (aucun prix de vente défini).", savNoData: "{hours} h sans données aujourd'hui.", savHistory: "Par mois", savMonth: "Mois", savColBattery: "Batterie", savColSolar: "Panneaux", savColTotal: "Total", savNetBalance: "Réglé par heure (bilan net horaire).", savDetails: "Détails",
     cardFlow: "Flux d'énergie", cardSoc: "État du système", cardDaily: "Énergie aujourd'hui",
     cardWeekly: "Énergie hebdomadaire", cardPower: "Puissances", cardSocToday: "SOC · aujourd'hui",
     dailyOperationTitle: "Opération quotidienne", dailyOperationInterval: "15 min",
     dailyOperationReal: "Réel", dailyOperationCurrent: "Actuel", dailyOperationForecast: "Prévision",
     dailyOperationStale: "Données potentiellement obsolètes", dailyOperationNoData: "Aucune donnée d'opération quotidienne",
     dailyOperationSolarWindow: "Fenêtre solaire", dailyOperationSolarCharge: "Charge solaire", dailyOperationGridCharge: "Charge réseau", dailyOperationDischarge: "Décharge batterie", dailyOperationEnergyToBattery: "Énergie vers la batterie", dailyOperationEnergyFromBattery: "Énergie depuis la batterie", dailyOperationCause: "Cause", dailyOperationHourlyBalance: "Bilan net horaire", dailyOperationHold: "Batterie en réserve",
-    dailyOperationNotNeeded: "Charge réseau non nécessaire", dailyOperationNoAction: "Aucune action", dailyOperationSetpoint: "Jusqu'au point de consigne",
+    dailyOperationNotNeeded: "Charge réseau non nécessaire", dailyOperationGridStandby: "Charge réseau si le soleil manque", dailyOperationNoAction: "Aucune action", dailyOperationSetpoint: "Jusqu'au point de consigne",
     dailyOperationDelay: "Charge retardée", dailyOperationUnlock: "Déblocage estimé : {time}", dailyOperationAxis: "kWh/15 min",
-    dailyOperationSolar: "Solaire", dailyOperationConsumption: "Consommation", dailyOperationSoc: "SOC total", dailyOperationPrice: "Prix du réseau", dailyOperationLearned: "Profil appris",
+    dailyOperationSolar: "Solaire", dailyOperationConsumption: "Consommation", dailyOperationSoc: "SOC total", dailyOperationSocMargin: "SOC avec marge solaire", dailyOperationPrice: "Prix du réseau", dailyOperationLearned: "Profil appris",
     dailyOperationSinusoidal: "Courbe sinusoïdale de secours", dailyOperationGenericFallback: "Estimation de secours", dailyOperationZeroFallback: "Prévision solaire nulle", dailyOperationFallback: "Estimation de secours : {reason}", dailyOperationPlan: "Plan",
     dailyOperationObserved: "Observé", dailyOperationProjected: "Prévu", dailyOperationPrevious: "Précédent",
     dailyOperationNext: "Suivant", dailyOperationNow: "Maintenant", dailyOperationCoverage: "Couverture", dailyOperationMode: "Mode",
@@ -514,15 +519,16 @@ const I18N = {
     zoomReset: "Alles",
     infoModel: "Model", infoSoftware: "Software", infoSerial: "Serienr.", infoInverter: "Omvormer", infoPowerModule: "Vermogensmodule",
     placeholderMsg: "Deze weergave komt in een latere fase. Gebruik voorlopig het Overzicht.",
+    cardSavings: "Besparing vandaag", savCost: "Kosten vandaag", savPaid: "Betaald", savWithout: "Zonder batterij", savBare: "Zonder zonnepanelen of batterij", savBattery: "Besparing batterij", savSolar: "Besparing zonnepanelen", savHomeCover: "Huis gedekt door de batterij", savGridSale: "Vanuit de batterij aan het net verkocht", savGridCharge: "Netladen", savStoredSun: "Zon opgeslagen (misgelopen verkoop)", savPending: "Negatief door opgeslagen zon; wordt goedgemaakt als de batterij die teruggeeft.", savSolarSelf: "Zon in huis verbruikt", savSolarExport: "Overschot (verkoop zonder batterij)", savDayTotal: "Totaal vandaag", savSince: "Sinds {date}: {value} bespaard door de batterij", savSinceBoth: "Sinds {date}: batterij {battery} · zonnepanelen {solar} · totaal {total}", savSellBuy: "Teruglevering gewaardeerd tegen de inkoopprijs (geen terugleverprijs ingesteld).", savNoData: "{hours} u zonder gegevens vandaag.", savHistory: "Per maand", savMonth: "Maand", savColBattery: "Batterij", savColSolar: "Zonnepanelen", savColTotal: "Totaal", savNetBalance: "Per uur verrekend (saldering per uur).", savDetails: "Details",
     cardFlow: "Energiestroom", cardSoc: "Systeemstatus", cardDaily: "Energie vandaag",
     cardWeekly: "Energie per week", cardPower: "Vermogen", cardSocToday: "SOC · vandaag",
     dailyOperationTitle: "Dagelijkse werking", dailyOperationInterval: "15 min",
     dailyOperationReal: "Werkelijk", dailyOperationCurrent: "Huidig", dailyOperationForecast: "Verwachting",
     dailyOperationStale: "Gegevens zijn mogelijk verouderd", dailyOperationNoData: "Geen gegevens voor dagelijkse werking",
     dailyOperationSolarWindow: "Zonnevenster", dailyOperationSolarCharge: "Laden met zonne-energie", dailyOperationGridCharge: "Laden vanaf net", dailyOperationDischarge: "Batterij ontladen", dailyOperationEnergyToBattery: "Energie naar batterij", dailyOperationEnergyFromBattery: "Energie uit batterij", dailyOperationCause: "Oorzaak", dailyOperationHourlyBalance: "Uurbalans", dailyOperationHold: "Batterij in reserve",
-    dailyOperationNotNeeded: "Laden vanaf net niet nodig", dailyOperationNoAction: "Geen actie", dailyOperationSetpoint: "Tot setpoint",
+    dailyOperationNotNeeded: "Laden vanaf net niet nodig", dailyOperationGridStandby: "Laden vanaf net als de zon tekortschiet", dailyOperationNoAction: "Geen actie", dailyOperationSetpoint: "Tot setpoint",
     dailyOperationDelay: "Laden vertraagd", dailyOperationUnlock: "Geschatte vrijgave: {time}", dailyOperationAxis: "kWh/15 min",
-    dailyOperationSolar: "Zon", dailyOperationConsumption: "Verbruik", dailyOperationSoc: "Totale SOC", dailyOperationPrice: "Netprijs", dailyOperationLearned: "Geleerd profiel",
+    dailyOperationSolar: "Zon", dailyOperationConsumption: "Verbruik", dailyOperationSoc: "Totale SOC", dailyOperationSocMargin: "SOC met zonnemarge", dailyOperationPrice: "Netprijs", dailyOperationLearned: "Geleerd profiel",
     dailyOperationSinusoidal: "Alternatieve sinuscurve", dailyOperationGenericFallback: "Alternatieve prognose", dailyOperationZeroFallback: "Zonneprognose zonder opbrengst", dailyOperationFallback: "Alternatieve prognose: {reason}", dailyOperationPlan: "Plan",
     dailyOperationObserved: "Geobserveerd", dailyOperationProjected: "Verwacht", dailyOperationPrevious: "Vorige",
     dailyOperationNext: "Volgende", dailyOperationNow: "Nu", dailyOperationCoverage: "Dekking", dailyOperationMode: "Modus",
@@ -921,6 +927,14 @@ const K = {
   sysDailyHome: "system_daily_home_energy", // exact daily home consumption (kWh)
   sysDailyGridImport: "system_daily_grid_import_energy", // exact daily grid import (kWh)
   sysDailyGridExport: "system_daily_grid_export_energy", // exact daily grid export (kWh)
+  sysDailyCost: "system_daily_cost", // paid today (currency)
+  sysDailyCostWithout: "system_daily_cost_without_battery", // same day with no battery
+  sysDailySavings: "system_daily_savings", // the difference, with its four lines as attributes
+  sysTotalSavings: "system_total_savings", // since the count began
+  sysDailyCostBare: "system_daily_cost_without_solar", // with neither panels nor battery
+  sysDailySolarSavings: "system_daily_solar_savings", // the panels' share, two lines as attributes
+  sysTotalSolarSavings: "system_total_solar_savings",
+  sysSavingsHistory: "system_savings_history", // calendar months as the "months" attribute
   consumptionProfile: "expected_home_consumption_profile",
   sysAlarm: "system_alarm_status",
   pdQuality: "system_pd_control_quality", // PD control-quality verdict
@@ -1349,7 +1363,7 @@ const DEFAULT_SYS_ORDER = (() => {
 // Shown as a hover title + tap popover. English is the fallback (see _help).
 const SYS_HELP = {
   en: {
-    weekly_full_charge: "State of this week's full charge: idle, charging to 100 %, complete or disabled. Attributes show the day, the reason it finished and each battery's state.",
+    weekly_full_charge: "State of this week's full charge: idle, charging to 100 %, complete, skipped (every battery reached 100 % in the last 3 days) or disabled. Attributes show the day, the reason it finished and each battery's state.",
     predictive_charging_active: "On while a predictive charging slot is charging. Attributes show the plan: the energy balance, the selected slots and their prices, deadlines and the reason for the decision.",
     temp_charge_limit: "On: “Temperature charge limit” applies and its settings below are shown. Default: off.",
     capacity_protection: "On: “Peak shaving reserve” applies and its settings below are shown. Default: off.",
@@ -1428,7 +1442,7 @@ const SYS_HELP = {
     system_max_discharge_power: "Optional cap for combined discharge power across all active batteries. 0 = disabled; per-battery limits still apply. Default: 0 W (off).",
     max_contracted_power: "Most power you want to draw from the grid, in watts: your contracted power (ICP) or, with a capacity tariff, your monthly peak. Grid charging stays under it, and the battery covers the house above it. Default: 7000 W.",
     grid_import_window_15min: "On: the Maximum grid import limits the average import of each 15-minute quarter, as capacity tariffs bill it (Belgium). A short spike is let through when the quarter has budget left, and import is pulled down for the rest of the quarter after a spike the battery could not cover. Off: it limits every instant, as a breaker needs. Grid charging never goes above the Maximum grid import either way. Your grid sensor must be the billing meter. Default: off (on in Belgium).",
-    predictive_safety_margin_pct: "Share of the forecast sun the plan does not count on. It is taken off the sun used to decide whether to charge, kept as extra room before negative-price hours (as far as the battery can charge it) and added to the surplus hold target. 0 turns it off. The room before negative-price hours uses 10 % while no value is set. Until you set a value, the margin follows the one learned from your last 14 days (how far the day's first forecast fell short of the real sun, 80th percentile, up to 50 %), tagged “measured”. To go back to it, tap the value and choose “Use measured”. Default: learned (10 % until there are 7 days).",
+    predictive_safety_margin_pct: "Share of the forecast sun the plan does not count on. It is taken off the sun used to decide whether to charge, kept as extra room before negative-price hours (as far as the battery can charge it) and added to the surplus hold target. 0 turns it off. The room before negative-price hours uses 10 % while no value is set. Until you set a value, the margin follows the one learned from your last 7 days (how far the day's first forecast fell short of the real sun, 80th percentile, up to 50 %), tagged “measured”. To go back to it, tap the value and choose “Use measured”. Default: learned (10 % until there are 7 days).",
     min_soc_floor_enabled: "Master switch for the guaranteed minimum SOC. On: grid charging honours the minimum SOC set below. Off: the floor is ignored and charging follows the solar forecast alone. Default: off.",
     predictive_min_soc_floor: "A floor on the current SOC, with a hysteresis band against re-triggering: if any battery drops below it, a grid charge brings the fleet back up, even when the energy balance shows no deficit. A safety net against forecast errors. With Dynamic Pricing, until the next sun the plan also holds the batteries at it; with a manual charge price ceiling it discharges below it only in hours dearer than buying that energy back at the ceiling. Only applies while Guaranteed minimum SOC is on. Default: 20 %.",
     delay_safety_margin_min: "Hours before sunset by which charging must be complete. Higher values unlock charging earlier. Default: 1 h.",
@@ -1450,7 +1464,7 @@ const SYS_HELP = {
     round_trip_efficiency: "Battery round-trip efficiency (kWh out / kWh in), used to value stored energy for the arbitrage margin and High-Price Sale. Lower values make the check stricter. Until you set a value, the slider shows the one measured on your batteries, tagged “measured”. To go back to it, tap the value and choose “Use measured”. Default: measured (0.85 until a battery has 50 cycles).",
   },
   es: {
-    weekly_full_charge: "Estado de la carga completa de esta semana: inactiva, cargando al 100 %, completada o desactivada. Los atributos muestran el día, el motivo de finalización y el estado de cada batería.",
+    weekly_full_charge: "Estado de la carga completa de esta semana: inactiva, cargando al 100 %, completada, omitida (todas las baterías llegaron al 100 % en los últimos 3 días) o desactivada. Los atributos muestran el día, el motivo de finalización y el estado de cada batería.",
     predictive_charging_active: "Activo mientras una franja de carga predictiva está cargando. Los atributos muestran el plan: el balance energético, las franjas elegidas y sus precios, los plazos y el motivo de la decisión.",
     temp_charge_limit: "Activado: se aplica «Límite de carga por temperatura» y se muestran sus ajustes de abajo. Por defecto: desactivado.",
     capacity_protection: "Activado: se aplica «Reserva para reducción de picos» y se muestran sus ajustes de abajo. Por defecto: desactivado.",
@@ -1529,7 +1543,7 @@ const SYS_HELP = {
     system_max_discharge_power: "Limite opcional para la potencia de descarga combinada de todas las baterias activas. 0 = desactivado; los limites por bateria siguen aplicandose. Por defecto: 0 W (desactivado).",
     max_contracted_power: "Máxima potencia que quieres tomar de la red, en vatios: tu potencia contratada (ICP) o, con tarifa por capacidad, tu pico mensual. La carga desde la red se mantiene por debajo y la batería cubre la casa por encima. Por defecto: 7000 W.",
     grid_import_window_15min: "Activado: el máximo de importación de red limita la media de cada cuarto de hora, como lo facturan las tarifas por capacidad (Bélgica). Se deja pasar un pico corto si al cuarto de hora le queda margen, y tras un pico que la batería no pudo cubrir se baja la importación el resto del cuarto de hora. Desactivado: limita cada instante, como exige un magnetotérmico. La carga desde la red nunca supera el máximo en ningún caso. Tu sensor de red debe ser el contador de facturación. Por defecto: desactivado (activado en Bélgica).",
-    predictive_safety_margin_pct: "Parte del sol previsto con la que el plan no cuenta. Se resta del sol usado para decidir si cargar, se guarda como hueco extra antes de las horas de precio negativo (hasta lo que la batería puede cargar) y se suma al objetivo de la retención de excedente. 0 lo desactiva. El hueco antes de precio negativo usa el 10 % mientras no fijes un valor. Hasta que fijes uno, el margen sigue el aprendido de tus últimos 14 días (cuánto se quedó corta la primera previsión del día frente al sol real, percentil 80, hasta 50 %), con la etiqueta «medido». Para volver a él, toca el valor y elige «Usar la medida». Por defecto: aprendido (10 % hasta tener 7 días).",
+    predictive_safety_margin_pct: "Parte del sol previsto con la que el plan no cuenta. Se resta del sol usado para decidir si cargar, se guarda como hueco extra antes de las horas de precio negativo (hasta lo que la batería puede cargar) y se suma al objetivo de la retención de excedente. 0 lo desactiva. El hueco antes de precio negativo usa el 10 % mientras no fijes un valor. Hasta que fijes uno, el margen sigue el aprendido de tus últimos 7 días (cuánto se quedó corta la primera previsión del día frente al sol real, percentil 80, hasta 50 %), con la etiqueta «medido». Para volver a él, toca el valor y elige «Usar la medida». Por defecto: aprendido (10 % hasta tener 7 días).",
     min_soc_floor_enabled: "Interruptor principal del SOC mínimo garantizado. Activado: la carga de red respeta el SOC mínimo fijado abajo. Desactivado: se ignora el suelo y la carga sigue solo la previsión solar. Por defecto: desactivado.",
     predictive_min_soc_floor: "Un suelo sobre el SOC actual, con banda de histéresis frente a nuevos disparos: si alguna batería cae por debajo, una carga de red sube todo el parque, aunque el balance energético no muestre déficit. Una red de seguridad ante errores de previsión. Con Precio dinámico, hasta el siguiente amanecer el plan además retiene las baterías en él; con techo manual de precio de carga solo descarga por debajo en horas más caras que recomprar esa energía al techo. Solo se aplica con SOC mínimo garantizado activado. Por defecto: 20 %.",
     delay_safety_margin_min: "Horas antes de la puesta de sol en las que se garantiza que la carga habrá terminado. Valores más altos desbloquean la carga antes. Por defecto: 1 h.",
@@ -1551,7 +1565,7 @@ const SYS_HELP = {
     round_trip_efficiency: "Eficiencia de ciclo completo de la batería (kWh de salida / kWh de entrada), usada para valorar la energía almacenada en el margen de arbitraje y la venta a precio alto. Valores más bajos endurecen el filtro. Hasta que fijes un valor, el control muestra el medido en tus baterías, con la etiqueta «medido». Para volver a él, toca el valor y elige «Usar la medida». Por defecto: medida (0,85 hasta que una batería tenga 50 ciclos).",
   },
   ca: {
-    weekly_full_charge: "Estat de la càrrega completa d'aquesta setmana: inactiva, carregant al 100 %, completada o desactivada. Els atributs mostren el dia, el motiu de finalització i l'estat de cada bateria.",
+    weekly_full_charge: "Estat de la càrrega completa d'aquesta setmana: inactiva, carregant al 100 %, completada, omesa (totes les bateries han arribat al 100 % en els darrers 3 dies) o desactivada. Els atributs mostren el dia, el motiu de finalització i l'estat de cada bateria.",
     predictive_charging_active: "Actiu mentre una franja de càrrega predictiva està carregant. Els atributs mostren el pla: el balanç energètic, les franges triades i els seus preus, els terminis i el motiu de la decisió.",
     temp_charge_limit: "Activat: s'aplica «Límit de càrrega per temperatura» i es mostren els seus ajustos de sota. Per defecte: desactivat.",
     capacity_protection: "Activat: s'aplica «Reserva per a reducció de pics» i es mostren els seus ajustos de sota. Per defecte: desactivat.",
@@ -1630,7 +1644,7 @@ const SYS_HELP = {
     system_max_discharge_power: "Límit opcional per a la potència de descàrrega combinada de totes les bateries actives. 0 = desactivat; els límits per bateria segueixen aplicant-se. Per defecte: 0 W (desactivat).",
     max_contracted_power: "Màxima potència que vols prendre de la xarxa, en watts: la teva potència contractada (ICP) o, amb tarifa per capacitat, el teu pic mensual. La càrrega des de la xarxa es manté per sota i la bateria cobreix la casa per sobre. Per defecte: 7000 W.",
     grid_import_window_15min: "Activat: el màxim d'importació de xarxa limita la mitjana de cada quart d'hora, tal com el facturen les tarifes per capacitat (Bèlgica). Es deixa passar un pic curt si al quart d'hora li queda marge, i després d'un pic que la bateria no ha pogut cobrir es baixa la importació la resta del quart d'hora. Desactivat: limita cada instant, com exigeix un magnetotèrmic. La càrrega des de la xarxa mai supera el màxim en cap cas. El teu sensor de xarxa ha de ser el comptador de facturació. Per defecte: desactivat (activat a Bèlgica).",
-    predictive_safety_margin_pct: "Part del sol previst amb què el pla no compta. Es resta del sol usat per decidir si carregar, es guarda com a espai extra abans de les hores de preu negatiu (fins al que la bateria pot carregar) i se suma a l'objectiu de la retenció d'excedent. 0 el desactiva. L'espai abans de preu negatiu fa servir el 10 % mentre no fixis un valor. Fins que en fixis un, el marge segueix l'après dels teus últims 14 dies (quant es va quedar curta la primera previsió del dia respecte al sol real, percentil 80, fins al 50 %), amb l'etiqueta «mesurat». Per tornar-hi, toca el valor i tria «Fer servir la mesurada». Per defecte: après (10 % fins a tenir 7 dies).",
+    predictive_safety_margin_pct: "Part del sol previst amb què el pla no compta. Es resta del sol usat per decidir si carregar, es guarda com a espai extra abans de les hores de preu negatiu (fins al que la bateria pot carregar) i se suma a l'objectiu de la retenció d'excedent. 0 el desactiva. L'espai abans de preu negatiu fa servir el 10 % mentre no fixis un valor. Fins que en fixis un, el marge segueix l'après dels teus últims 7 dies (quant es va quedar curta la primera previsió del dia respecte al sol real, percentil 80, fins al 50 %), amb l'etiqueta «mesurat». Per tornar-hi, toca el valor i tria «Fer servir la mesurada». Per defecte: après (10 % fins a tenir 7 dies).",
     min_soc_floor_enabled: "Interruptor principal del SOC mínim garantit. Activat: la càrrega de xarxa respecta el SOC mínim fixat a sota. Desactivat: s'ignora el sòl i la càrrega segueix només la previsió solar. Per defecte: desactivat.",
     predictive_min_soc_floor: "Un sòl sobre el SOC actual, amb banda d'histèresi contra nous disparaments: si alguna bateria hi cau per sota, una càrrega de xarxa puja tot el parc, encara que el balanç energètic no mostri dèficit. Una xarxa de seguretat davant errors de previsió. Amb Preu dinàmic, fins a la següent sortida del sol el pla, a més, reté les bateries en aquest nivell; amb sostre manual de preu de càrrega només descarrega per sota en hores més cares que recomprar aquesta energia al sostre. Només s'aplica amb SOC mínim garantit activat. Per defecte: 20 %.",
     delay_safety_margin_min: "Hores abans de la posta de sol en què es garanteix que la càrrega haurà acabat. Valors més alts desbloquegen la càrrega abans. Per defecte: 1 h.",
@@ -1652,7 +1666,7 @@ const SYS_HELP = {
     round_trip_efficiency: "Eficiència de cicle complet de la bateria (kWh de sortida / kWh d'entrada), usada per valorar l'energia emmagatzemada al marge d'arbitratge i a la venda a preu alt. Valors més baixos endureixen el filtre. Fins que fixis un valor, el control mostra el mesurat a les teves bateries, amb l'etiqueta «mesurat». Per tornar-hi, toca el valor i tria «Fer servir la mesurada». Per defecte: mesurada (0,85 fins que una bateria tingui 50 cicles).",
   },
   de: {
-    weekly_full_charge: "Zustand der Vollladung dieser Woche: inaktiv, lädt auf 100 %, abgeschlossen oder deaktiviert. Die Attribute zeigen den Tag, den Abschlussgrund und den Zustand jeder Batterie.",
+    weekly_full_charge: "Zustand der Vollladung dieser Woche: inaktiv, lädt auf 100 %, abgeschlossen, übersprungen (jede Batterie hat in den letzten 3 Tagen 100 % erreicht) oder deaktiviert. Die Attribute zeigen den Tag, den Abschlussgrund und den Zustand jeder Batterie.",
     predictive_charging_active: "Ein, solange ein prädiktiver Ladeslot lädt. Die Attribute zeigen den Plan: die Energiebilanz, die gewählten Zeitfenster mit ihren Preisen, die Fristen und den Grund der Entscheidung.",
     temp_charge_limit: "Ein: „Temperaturbasierte Ladebegrenzung“ gilt und die Einstellungen darunter werden angezeigt. Standard: aus.",
     capacity_protection: "Ein: „Reserve für Spitzenlastkappung“ gilt und die Einstellungen darunter werden angezeigt. Standard: aus.",
@@ -1731,7 +1745,7 @@ const SYS_HELP = {
     system_max_discharge_power: "Optionale Begrenzung der kombinierten Entladeleistung aller aktiven Batterien. 0 = deaktiviert; Limits pro Batterie gelten weiterhin. Standard: 0 W (aus).",
     max_contracted_power: "Maximale Leistung, die Sie aus dem Netz beziehen möchten, in Watt: Ihre Anschlussleistung (ICP) oder, bei Leistungstarif, Ihre monatliche Spitze. Das Netzladen bleibt darunter, und die Batterie deckt den Hausverbrauch darüber. Standard: 7000 W.",
     grid_import_window_15min: "An: Der maximale Netzbezug begrenzt den Durchschnitt jeder Viertelstunde, so wie Leistungstarife abrechnen (Belgien). Eine kurze Spitze wird durchgelassen, solange die Viertelstunde noch Spielraum hat; nach einer Spitze, die die Batterie nicht abdecken konnte, wird der Bezug für den Rest der Viertelstunde gesenkt. Aus: Er begrenzt jeden Augenblick, wie es ein Sicherungsautomat verlangt. Netzladen überschreitet den maximalen Netzbezug in beiden Fällen nie. Ihr Netzsensor muss der Abrechnungszähler sein. Standard: aus (an in Belgien).",
-    predictive_safety_margin_pct: "Anteil der Solarprognose, mit dem der Plan nicht rechnet. Er wird von der Sonne für die Ladeentscheidung abgezogen, vor Stunden mit negativem Preis als zusätzlicher Platz freigehalten (soweit die Batterie ihn laden kann) und zum Ziel der Überschussbremse addiert. 0 schaltet ihn ab. Der Platz vor Negativpreis-Stunden nutzt 10 %, solange kein Wert gesetzt ist. Bis du einen Wert setzt, folgt die Marge der aus deinen letzten 14 Tagen gelernten (wie weit die erste Tagesprognose hinter der echten Sonne zurückblieb, 80. Perzentil, bis 50 %), markiert mit „gemessen“. Zurück dorthin: auf den Wert tippen und „Gemessenen verwenden“ wählen. Standard: gelernt (10 %, bis 7 Tage vorliegen).",
+    predictive_safety_margin_pct: "Anteil der Solarprognose, mit dem der Plan nicht rechnet. Er wird von der Sonne für die Ladeentscheidung abgezogen, vor Stunden mit negativem Preis als zusätzlicher Platz freigehalten (soweit die Batterie ihn laden kann) und zum Ziel der Überschussbremse addiert. 0 schaltet ihn ab. Der Platz vor Negativpreis-Stunden nutzt 10 %, solange kein Wert gesetzt ist. Bis du einen Wert setzt, folgt die Marge der aus deinen letzten 7 Tagen gelernten (wie weit die erste Tagesprognose hinter der echten Sonne zurückblieb, 80. Perzentil, bis 50 %), markiert mit „gemessen“. Zurück dorthin: auf den Wert tippen und „Gemessenen verwenden“ wählen. Standard: gelernt (10 %, bis 7 Tage vorliegen).",
     min_soc_floor_enabled: "Hauptschalter für den garantierten Mindest-SOC. Ein: die Netzladung hält den unten eingestellten Mindest-SOC ein. Aus: die Untergrenze wird ignoriert und die Ladung folgt allein der Solarprognose. Standard: aus.",
     predictive_min_soc_floor: "Eine Untergrenze für den aktuellen SOC mit Hysterese-Band gegen erneutes Auslösen: Fällt eine Batterie darunter, hebt eine Netzladung den ganzen Batteriepark an, auch wenn die Energiebilanz kein Defizit zeigt. Ein Sicherheitsnetz gegen Prognosefehler. Mit Dynamischen Preisen hält der Plan die Batterien bis zum nächsten Sonnenaufgang zudem darauf; mit manueller Ladepreis-Obergrenze entlädt er nur in Stunden darunter, die teurer sind als der Rückkauf dieser Energie zur Obergrenze. Gilt nur, solange Garantierter Mindest-SOC an ist. Standard: 20 %.",
     delay_safety_margin_min: "Stunden vor Sonnenuntergang, bis zu denen das Laden abgeschlossen sein muss. Höhere Werte schalten das Laden früher frei. Standard: 1 h.",
@@ -1753,7 +1767,7 @@ const SYS_HELP = {
     round_trip_efficiency: "Round-Trip-Wirkungsgrad der Batterie (kWh raus / kWh rein), mit dem gespeicherte Energie für die Arbitragemarge und den Verkauf bei Hochpreis bewertet wird. Niedrigere Werte machen die Prüfung strenger. Bis du einen Wert setzt, zeigt der Regler den an deinen Batterien gemessenen, markiert mit „gemessen“. Zurück dorthin: auf den Wert tippen und „Gemessenen verwenden“ wählen. Standard: gemessen (0,85, bis eine Batterie 50 Zyklen hat).",
   },
   fr: {
-    weekly_full_charge: "État de la charge complète de la semaine : inactive, en charge jusqu'à 100 %, terminée ou désactivée. Les attributs indiquent le jour, le motif de fin et l'état de chaque batterie.",
+    weekly_full_charge: "État de la charge complète de la semaine : inactive, en charge jusqu'à 100 %, terminée, ignorée (toutes les batteries ont atteint 100 % ces 3 derniers jours) ou désactivée. Les attributs indiquent le jour, le motif de fin et l'état de chaque batterie.",
     predictive_charging_active: "Actif tant qu'un créneau de charge prédictive charge. Les attributs montrent le plan : le bilan énergétique, les créneaux choisis et leurs prix, les échéances et le motif de la décision.",
     temp_charge_limit: "Activé : « Limite de charge par température » s'applique et ses réglages ci-dessous s'affichent. Par défaut : désactivé.",
     capacity_protection: "Activé : « Réserve pour écrêtement de pointe » s'applique et ses réglages ci-dessous s'affichent. Par défaut : désactivé.",
@@ -1832,7 +1846,7 @@ const SYS_HELP = {
     system_max_discharge_power: "Plafond optionnel pour la puissance de décharge combinée de toutes les batteries actives. 0 = désactivé ; les limites par batterie s'appliquent toujours. Par défaut : 0 W (désactivé).",
     max_contracted_power: "Puissance maximale que vous souhaitez tirer du réseau, en watts : votre puissance souscrite (ICP) ou, avec un tarif à capacité, votre pointe mensuelle. La charge depuis le réseau reste en dessous, et la batterie couvre la maison au-delà. Par défaut : 7000 W.",
     grid_import_window_15min: "Activé : l'import réseau maximal limite la moyenne de chaque quart d'heure, comme le facturent les tarifs à capacité (Belgique). Une courte pointe est tolérée tant qu'il reste de la marge dans le quart d'heure, et après une pointe que la batterie n'a pas pu couvrir, l'import est réduit pour le reste du quart d'heure. Désactivé : il limite chaque instant, comme l'exige un disjoncteur. La charge depuis le réseau ne dépasse jamais l'import réseau maximal dans les deux cas. Votre capteur réseau doit être le compteur de facturation. Par défaut : désactivé (activé en Belgique).",
-    predictive_safety_margin_pct: "Part de la prévision solaire sur laquelle le plan ne compte pas. Elle est retirée du solaire utilisé pour décider de charger, gardée comme espace supplémentaire avant les heures à prix négatif (dans la limite de ce que la batterie peut charger) et ajoutée à l'objectif de la rétention du surplus. 0 la désactive. L'espace avant les prix négatifs utilise 10 % tant qu'aucune valeur n'est fixée. Tant que vous n'en fixez pas, la marge suit celle apprise sur vos 14 derniers jours (l'écart entre la première prévision du jour et le soleil réel, 80e centile, jusqu'à 50 %), avec l'étiquette « mesuré ». Pour y revenir, touchez la valeur et choisissez « Utiliser la mesure ». Par défaut : apprise (10 % tant qu'il n'y a pas 7 jours).",
+    predictive_safety_margin_pct: "Part de la prévision solaire sur laquelle le plan ne compte pas. Elle est retirée du solaire utilisé pour décider de charger, gardée comme espace supplémentaire avant les heures à prix négatif (dans la limite de ce que la batterie peut charger) et ajoutée à l'objectif de la rétention du surplus. 0 la désactive. L'espace avant les prix négatifs utilise 10 % tant qu'aucune valeur n'est fixée. Tant que vous n'en fixez pas, la marge suit celle apprise sur vos 7 derniers jours (l'écart entre la première prévision du jour et le soleil réel, 80e centile, jusqu'à 50 %), avec l'étiquette « mesuré ». Pour y revenir, touchez la valeur et choisissez « Utiliser la mesure ». Par défaut : apprise (10 % tant qu'il n'y a pas 7 jours).",
     min_soc_floor_enabled: "Interrupteur principal du SOC minimum garanti. Activé : la charge réseau respecte le SOC minimum réglé ci-dessous. Désactivé : le plancher est ignoré et la charge suit uniquement la prévision solaire. Par défaut : désactivé.",
     predictive_min_soc_floor: "Un plancher sur le SOC actuel, avec une bande d'hystérésis contre les redéclenchements : si une batterie descend en dessous, une charge réseau remonte tout le parc, même si le bilan énergétique n'indique aucun déficit. Un filet de sécurité contre les erreurs de prévision. Avec la Tarification dynamique, jusqu'au prochain lever du soleil, le plan maintient aussi les batteries à ce niveau ; avec un plafond manuel de prix de charge, il ne décharge en dessous qu'aux heures plus chères que le rachat de cette énergie au plafond. S'applique uniquement si SOC minimum garanti est activé. Par défaut : 20 %.",
     delay_safety_margin_min: "Heures avant le coucher du soleil auxquelles la charge doit être terminée. Des valeurs plus élevées débloquent la charge plus tôt. Par défaut : 1 h.",
@@ -1854,7 +1868,7 @@ const SYS_HELP = {
     round_trip_efficiency: "Rendement aller-retour de la batterie (kWh sortis / kWh entrés), servant à valoriser l'énergie stockée pour la marge d'arbitrage et la vente à prix élevé. Des valeurs plus basses rendent le contrôle plus strict. Tant que vous ne fixez pas de valeur, le curseur affiche celle mesurée sur vos batteries, avec l'étiquette « mesuré ». Pour y revenir, touchez la valeur et choisissez « Utiliser la mesure ». Par défaut : mesuré (0,85 jusqu'à ce qu'une batterie ait 50 cycles).",
   },
   nl: {
-    weekly_full_charge: "Status van de volledige lading van deze week: inactief, ladend tot 100 %, voltooid of uitgeschakeld. De attributen tonen de dag, de reden van afronding en de status van elke batterij.",
+    weekly_full_charge: "Status van de volledige lading van deze week: inactief, ladend tot 100 %, voltooid, overgeslagen (elke batterij bereikte 100 % in de laatste 3 dagen) of uitgeschakeld. De attributen tonen de dag, de reden van afronding en de status van elke batterij.",
     predictive_charging_active: "Aan zolang een voorspellend laadslot laadt. De attributen tonen het plan: de energiebalans, de gekozen slots met hun prijzen, de deadlines en de reden van de beslissing.",
     temp_charge_limit: "Aan: ‘Temperatuurbegrenzing laden’ geldt en de instellingen hieronder worden getoond. Standaard: uit.",
     capacity_protection: "Aan: ‘Reserve voor piekbegrenzing’ geldt en de instellingen hieronder worden getoond. Standaard: uit.",
@@ -1933,7 +1947,7 @@ const SYS_HELP = {
     system_max_discharge_power: "Optionele begrenzing voor het gecombineerde ontlaadvermogen van alle actieve batterijen. 0 = uitgeschakeld; limieten per batterij blijven gelden. Standaard: 0 W (uit).",
     max_contracted_power: "Maximaal vermogen dat u uit het net wilt afnemen, in watt: uw gecontracteerde vermogen (ICP) of, met een capaciteitstarief, uw maandpiek. Laden vanaf het net blijft eronder en de batterij dekt het huis erboven. Standaard: 7000 W.",
     grid_import_window_15min: "Aan: de maximale netafname beperkt het gemiddelde van elk kwartier, zoals capaciteitstarieven factureren (België). Een korte piek wordt doorgelaten zolang het kwartier nog ruimte heeft, en na een piek die de batterij niet kon dekken wordt de afname de rest van het kwartier verlaagd. Uit: het beperkt elk moment, zoals een automaat vereist. Laden vanaf het net komt in beide gevallen nooit boven de maximale netafname. Uw netsensor moet de factuurmeter zijn. Standaard: uit (aan in België).",
-    predictive_safety_margin_pct: "Deel van de zonneprognose waar het plan niet op rekent. Het gaat af van de zon voor de laadbeslissing, wordt vóór uren met negatieve prijs als extra ruimte vrijgehouden (voor zover de batterij het kan laden) en telt op bij het doel van de prijsrem. 0 schakelt het uit. De ruimte vóór negatieve prijzen gebruikt 10 % zolang er geen waarde is ingesteld. Zolang je er geen instelt, volgt de marge de waarde die uit je laatste 14 dagen is geleerd (hoeveel de eerste dagprognose achterbleef bij de echte zon, 80e percentiel, tot 50 %), met het label “gemeten”. Om daarnaar terug te gaan: tik op de waarde en kies “Gemeten waarde gebruiken”. Standaard: geleerd (10 % tot er 7 dagen zijn).",
+    predictive_safety_margin_pct: "Deel van de zonneprognose waar het plan niet op rekent. Het gaat af van de zon voor de laadbeslissing, wordt vóór uren met negatieve prijs als extra ruimte vrijgehouden (voor zover de batterij het kan laden) en telt op bij het doel van de prijsrem. 0 schakelt het uit. De ruimte vóór negatieve prijzen gebruikt 10 % zolang er geen waarde is ingesteld. Zolang je er geen instelt, volgt de marge de waarde die uit je laatste 7 dagen is geleerd (hoeveel de eerste dagprognose achterbleef bij de echte zon, 80e percentiel, tot 50 %), met het label “gemeten”. Om daarnaar terug te gaan: tik op de waarde en kies “Gemeten waarde gebruiken”. Standaard: geleerd (10 % tot er 7 dagen zijn).",
     min_soc_floor_enabled: "Hoofdschakelaar voor de gegarandeerde minimale SOC. Aan: het laden van het net houdt de hieronder ingestelde min. SOC aan. Uit: de ondergrens wordt genegeerd en het laden volgt alleen de zonneprognose. Standaard: uit.",
     predictive_min_soc_floor: "Een ondergrens op de huidige SOC, met een hysteresebandje tegen opnieuw afgaan: zakt een batterij eronder, dan brengt een netlading het hele park weer omhoog, ook als de energiebalans geen tekort toont. Een vangnet tegen prognosefouten. Met Dynamische prijzen houdt het plan de batterijen tot de volgende zonsopkomst er ook op; met een handmatig laadprijsplafond ontlaadt het er alleen onder in uren die duurder zijn dan die energie terugkopen tegen het plafond. Geldt alleen zolang Gegarandeerde min. SOC aan staat. Standaard: 20 %.",
     delay_safety_margin_min: "Uren voor zonsondergang waarop het laden voltooid moet zijn. Hogere waarden ontgrendelen het laden eerder. Standaard: 1 h.",
@@ -2698,7 +2712,9 @@ class MarstekVenusPanel extends HTMLElement {
       c.soc,
       wrap("resumen-lower", [
         c.flow,
-        wrap("charts-2x2", [c.daily, c.weekly, c.power, c.mini]),
+        // The fourth cell is the cost card; SOC today only stands in for it
+        // while there is no price source (the daily operation chart draws the SOC).
+        wrap("charts-2x2", [c.daily, c.weekly, c.power, c.savings, c.mini]),
       ]),
       c.dailyOperation,
     ]);
@@ -2722,6 +2738,7 @@ class MarstekVenusPanel extends HTMLElement {
       weekly: this._buildWeeklyCard(),
       power: this._buildPowerHistoryCard(),
       mini: this._buildMiniHistory(),
+      savings: this._buildSavingsCard(),
       dailyOperation: this._buildDailyOperationTimelineCard(),
     };
   }
@@ -2757,11 +2774,13 @@ class MarstekVenusPanel extends HTMLElement {
       `<span class="daily-op-legend-item daily-op-legend-hourly-balance"><i class="daily-op-swatch daily-op-swatch-hourly-balance"></i>${this._t("dailyOperationHourlyBalance")}</span>` +
       `<span class="daily-op-legend-item"><i class="daily-op-swatch daily-op-swatch-discharge"></i>${this._t("dailyOperationDischarge")}</span>` +
       `<span class="daily-op-legend-item daily-op-legend-hold"><i class="daily-op-swatch daily-op-swatch-hold"></i>${this._t("dailyOperationHold")}</span>` +
+      `<span class="daily-op-legend-item daily-op-legend-grid-standby" hidden><i class="daily-op-swatch daily-op-swatch-grid-standby"></i>${this._t("dailyOperationGridStandby")}</span>` +
       `<span class="daily-op-legend-item"><i class="daily-op-swatch daily-op-swatch-not-needed"></i>${this._t("dailyOperationNotNeeded")}</span>` +
       `</span><span class="daily-op-legend-group">` +
       `<span class="daily-op-legend-item"><i class="daily-op-line daily-op-line-solar"></i>${this._t("dailyOperationSolar")}</span>` +
       `<span class="daily-op-legend-item"><i class="daily-op-line daily-op-line-consumption"></i>${this._t("dailyOperationConsumption")}</span>` +
       `<span class="daily-op-legend-item"><i class="daily-op-line daily-op-line-soc"></i>${this._t("dailyOperationSoc")}</span>` +
+      `<span class="daily-op-legend-item daily-op-legend-soc-margin" hidden><i class="daily-op-line daily-op-line-soc-margin"></i>${this._t("dailyOperationSocMargin")}</span>` +
       `<span class="daily-op-legend-item daily-op-legend-price" hidden><i class="daily-op-line daily-op-line-price"></i><span class="daily-op-legend-price-text"></span></span>` +
       `</span>`;
     toolbar.appendChild(legend);
@@ -2825,6 +2844,7 @@ class MarstekVenusPanel extends HTMLElement {
       `<path class="daily-op-path daily-op-path-consumption-forecast" fill="none"></path>` +
       `<path class="daily-op-path daily-op-path-soc-actual" fill="none"></path>` +
       `<path class="daily-op-path daily-op-path-soc-forecast" fill="none"></path>` +
+      `<path class="daily-op-path daily-op-path-soc-margin" fill="none"></path>` +
       `<path class="daily-op-path daily-op-path-price" fill="none"></path>`;
     stage.appendChild(svg);
 
@@ -2965,6 +2985,8 @@ class MarstekVenusPanel extends HTMLElement {
       card, badge, notice, legend,
       hourlyBalanceLegend: legend.querySelector(".daily-op-legend-hourly-balance"),
       holdLegend: legend.querySelector(".daily-op-legend-hold"),
+      socMarginLegend: legend.querySelector(".daily-op-legend-soc-margin"),
+      gridStandbyLegend: legend.querySelector(".daily-op-legend-grid-standby"),
       priceLegend: legend.querySelector(".daily-op-legend-price"),
       priceLegendText: legend.querySelector(".daily-op-legend-price-text"),
       priceScale,
@@ -2979,6 +3001,7 @@ class MarstekVenusPanel extends HTMLElement {
         consumptionForecast: svg.querySelector(".daily-op-path-consumption-forecast"),
         socActual: svg.querySelector(".daily-op-path-soc-actual"),
         socForecast: svg.querySelector(".daily-op-path-soc-forecast"),
+        socMargin: svg.querySelector(".daily-op-path-soc-margin"),
         price: svg.querySelector(".daily-op-path-price"),
       },
       nowMarker,
@@ -3134,6 +3157,10 @@ class MarstekVenusPanel extends HTMLElement {
     const storedActualSoc = this._dailyOperationExtendedArray(storedActualSocBase, [], []);
     const forecastSoc = this._dailyOperationExtendedArray(
       forecastSocBase, extension, ["soc_end_pct", "planned_soc_pct", "stored_soc_end_pct"]
+    );
+    // The same line on the sun the plan decided with (its safety margin off).
+    const marginSoc = this._dailyOperationExtendedArray(
+      pickOperation(["soc_margin_end_pct"]), extension, ["soc_margin_end_pct"]
     );
     const currentFallback = this._dateParts();
     const fallbackIndex = currentFallback.hour * 4 + Math.floor(currentFallback.minute / 15);
@@ -3308,6 +3335,7 @@ class MarstekVenusPanel extends HTMLElement {
       stale: this._dailyOperationBool(data.stale),
       staleReason: data.stale_reason == null ? null : String(data.stale_reason),
       actualSolar, forecastSolar, actualConsumption, forecastConsumption, actualSoc, forecastSoc,
+      marginSoc,
       price,
       actualMask,
       plannedMask: plannedActions,
@@ -3594,6 +3622,10 @@ class MarstekVenusPanel extends HTMLElement {
       // The integration blocks discharge to keep the stored energy for later.
       hold: ((context || 0) & DAILY_OPERATION_CONTEXT_BATTERY_HOLD) !== 0,
       decision,
+      // A charge the plan booked on its own sun (the forecast minus the
+      // safety margin) that the drawn day does not need: the battery is full
+      // by then on the plain forecast.
+      gridStandby: status === "forecast" && decision === "scheduled" && !actions.includes("grid"),
       operationSource,
       observationTrusted: status === "forecast" || this._dailyOperationSourceIsObserved(operationSource),
       delay, delayUntil: delayUntil == null ? null : String(delayUntil),
@@ -3605,6 +3637,7 @@ class MarstekVenusPanel extends HTMLElement {
       consumptionForecast: this._dailyOperationValueAt(snapshot.forecastConsumption, index),
       socActual: this._dailyOperationValueAt(snapshot.actualSoc, index),
       socForecast: this._dailyOperationValueAt(snapshot.forecastSoc, index),
+      socMargin: index > snapshot.currentIndex ? this._dailyOperationValueAt(snapshot.marginSoc, index) : null,
       price: this._dailyOperationValueAt(snapshot.price, index),
       coverage: this._dailyOperationValueAt(snapshot.coverage, index),
       chargePower: this._dailyOperationValueAt(snapshot.chargePower, index),
@@ -3675,6 +3708,7 @@ class MarstekVenusPanel extends HTMLElement {
     if (item.consumptionForecast != null) parts.push(`${this._t("dailyOperationConsumption")} (${this._t("dailyOperationForecast")}): ${this._dailyOperationFormatKwh(item.consumptionForecast)}`);
     if (item.socActual != null) parts.push(`${this._t("dailyOperationSoc")} (${this._t("dailyOperationReal")}): ${this._nf(item.socActual, 1)} %`);
     if (item.socForecast != null) parts.push(`${this._t("dailyOperationSoc")} (${this._t("dailyOperationForecast")}): ${this._nf(item.socForecast, 1)} %`);
+    if (item.socMargin != null && item.socForecast != null && Math.abs(item.socMargin - item.socForecast) >= 1) parts.push(`${this._t("dailyOperationSocMargin")}: ${this._nf(item.socMargin, 1)} %`);
     if (item.price != null) parts.push(`${this._t("dailyOperationPrice")}: ${this._dailyOperationFormatPrice(item.price)}`);
     if (item.coverage != null) parts.push(`${this._t("dailyOperationCoverage")}: ${Math.round(item.coverage)} s`);
     if (item.actions.length) {
@@ -3684,7 +3718,8 @@ class MarstekVenusPanel extends HTMLElement {
     else if (item.solarWindow) parts.push(this._t("dailyOperationSolarWindow"));
     else if (item.hold) parts.push(this._t("dailyOperationHold"));
     else if (item.decision === "not_needed") parts.push(this._t("dailyOperationNotNeeded"));
-    else parts.push(this._t("dailyOperationNoAction"));
+    else if (!item.gridStandby) parts.push(this._t("dailyOperationNoAction"));
+    if (item.gridStandby) parts.push(this._t("dailyOperationGridStandby"));
     const untrustedSource = this._dailyOperationUntrustedSourceLabel(item);
     if (untrustedSource) parts.push(`${this._t("dailyOperationSource")}: ${untrustedSource}`);
     if (item.hourlyBalance) {
@@ -4076,9 +4111,19 @@ class MarstekVenusPanel extends HTMLElement {
       path.setAttribute("d", d);
       path.style.display = d ? "" : "none";
     }
+    // Drawn once the margin moves the line by a whole point somewhere ahead.
+    const marginSoc = Array.isArray(snapshot.marginSoc) ? snapshot.marginSoc.slice() : null;
+    const marginSeen = !!marginSoc && Array.isArray(projectedSoc) && marginSoc.some((value, index) => {
+      const margin = this._dailyOperationNumber(value);
+      const shown = this._dailyOperationNumber(projectedSoc[index]);
+      return index > snapshot.currentIndex && margin != null && shown != null && Math.abs(margin - shown) >= 1;
+    });
+    if (marginSeen && currentSoc != null) marginSoc[snapshot.currentIndex] = currentSoc;
+    if (ref.socMarginLegend) ref.socMarginLegend.hidden = !marginSeen;
     const socPaths = [
       [ref.paths.socActual, snapshot.actualSoc, false],
       [ref.paths.socForecast, projectedSoc, true],
+      [ref.paths.socMargin, marginSeen ? marginSoc : null, true],
     ];
     for (const [path, series, future] of socPaths) {
       const d = this._dailyOperationPath(series, snapshot, 100, future);
@@ -4158,6 +4203,11 @@ class MarstekVenusPanel extends HTMLElement {
     if (baseAction === "hold") {
       patterns.push("repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--daily-op-hold) var(--daily-op-shade-opacity), transparent) 4px 6px)");
     }
+    // A stand-by grid charge: the grid colour as a hatch over whatever the
+    // drawn day does there.
+    if (item.gridStandby) {
+      patterns.push("repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in oklab, var(--daily-op-grid) var(--daily-op-shade-opacity), transparent) 4px 6px)");
+    }
     cell.style.backgroundImage = patterns.join(", ") || "none";
     cell.setAttribute("aria-label", this._dailyOperationAriaLabel(snapshot, item));
     cell.removeAttribute("title");
@@ -4191,6 +4241,13 @@ class MarstekVenusPanel extends HTMLElement {
     ref.card.hidden = false;
     ref.hourlyBalanceLegend.hidden = !snapshot.hourlyBalanceEnabled;
     ref.holdLegend.hidden = !snapshot.holdSeen;
+    if (ref.gridStandbyLegend) {
+      let standbySeen = false;
+      for (let index = snapshot.currentIndex + 1; index < snapshot.totalIntervals && !standbySeen; index += 1) {
+        standbySeen = this._dailyOperationItem(snapshot, index).gridStandby;
+      }
+      ref.gridStandbyLegend.hidden = !standbySeen;
+    }
     const badgeText = `${this._t("dailyOperationReal")} / ${this._t("dailyOperationForecast")} · ${this._t("dailyOperationInterval")}`;
     ref.badge.querySelector("span:last-child").textContent = badgeText;
     ref.badge.classList.toggle("daily-op-badge-stale", snapshot.stale);
@@ -4528,6 +4585,151 @@ class MarstekVenusPanel extends HTMLElement {
   }
 
   // ----- Daily energy card -----
+  /**
+   * Cost of the day with and without the battery. Hidden until the backend
+   * has counted something: it needs a price source.
+   */
+  _buildSavingsCard() {
+    const { card } = this._card(this._t("cardSavings"), "mdi:piggy-bank-outline");
+    card.classList.add("savings-card");
+    card.hidden = true;
+    const body = document.createElement("div");
+    body.className = "sav-body";
+    const fig = (cls, label) => `
+      <div class="sav-fig sav-fig-${cls}"><span class="muted">${label}</span><span class="num sav-${cls}">—</span></div>`;
+    const line = (cls, label) => `
+      <div class="sav-line"><span class="muted">${label}</span><span class="num sav-${cls}">—</span></div>`;
+    const head = (cls, label) => `
+      <div class="sav-block sav-block-${cls}">
+        <div class="sav-block-h"><span class="muted">${label}</span><span class="num sav-${cls}">—</span></div>
+        <span class="sav-hint dim sav-${cls}-hint"></span>
+      </div>`;
+    const block = (cls, lines) => `<div class="sav-block sav-block-${cls}">${lines}</div>`;
+    body.innerHTML = `
+      <div class="sav-blocks sav-heads">${head("saving", this._t("savBattery"))}${head("solar", this._t("savSolar"))}${head("day", this._t("savDayTotal"))}</div>
+      <details class="sav-history"><summary>${this._t("savDetails")}</summary>
+        <div class="sav-blocks sav-lines">${block("saving",
+          line("home_cover", this._t("savHomeCover")) + line("grid_sale", this._t("savGridSale")) +
+          line("grid_charge", this._t("savGridCharge")) + line("stored_sun", this._t("savStoredSun")))}${block("solar",
+          line("solar_self", this._t("savSolarSelf")) + line("solar_export", this._t("savSolarExport")))}</div>
+      </details>
+      <div class="sav-foot"><span class="sav-total"></span></div>
+      <div class="sav-cost">
+        <span class="muted">${this._t("savCost")}</span>
+        <div class="sav-top">${fig("paid", this._t("savPaid"))}${fig("without", this._t("savWithout"))}${fig("bare", this._t("savBare"))}</div>
+        <span class="sav-note dim"></span>
+      </div>
+      <details class="sav-history sav-by-month"><summary>${this._t("savHistory")}</summary><div class="sav-months"></div></details>`;
+    card.appendChild(body);
+    const q = (sel) => body.querySelector(sel);
+    this._linkMoreInfo(q(".sav-fig-paid"), this._sysEntityId(K.sysDailyCost));
+    this._linkMoreInfo(q(".sav-fig-without"), this._sysEntityId(K.sysDailyCostWithout));
+    this._linkMoreInfo(q(".sav-fig-bare"), this._sysEntityId(K.sysDailyCostBare));
+    this._linkMoreInfo(q(".sav-block-saving .sav-block-h"), this._sysEntityId(K.sysDailySavings));
+    this._linkMoreInfo(q(".sav-block-solar .sav-block-h"), this._sysEntityId(K.sysDailySolarSavings));
+    this._linkMoreInfo(q(".sav-total"), this._sysEntityId(K.sysTotalSavings));
+    this._r.savCard = card;
+    this._r.savBody = body;
+    return card;
+  }
+
+  _updateSavingsCard() {
+    const card = this._r.savCard;
+    if (!card) return;
+    const { byKey } = this._index();
+    const day = this._stateFor(byKey, K.sysDailySavings);
+    const saving = this._num(day);
+    card.hidden = saving == null;
+    if (this._cards && this._cards.mini) this._cards.mini.hidden = saving != null;
+    if (saving == null) return;
+    const body = this._r.savBody;
+    const symbol = this._dailyOperationPriceUnit().replace("/kWh", "");
+    const money = (v, signed) =>
+      v == null ? "—" : `${signed && v > 0 ? "+" : ""}${this._nf(v, 2)} ${symbol}`;
+    const set = (cls, text) => { body.querySelector(`.sav-${cls}`).textContent = text; };
+    const gain = (cls, v) => {
+      set(cls, money(v, true));
+      body.querySelector(`.sav-${cls}`).classList.toggle("sav-gain", v != null && v >= 0);
+    };
+    const lines = (attrs, names) => {
+      for (const name of names) set(name, money(this._attrNum(attrs, name), true));
+    };
+    set("paid", money(this._num(this._stateFor(byKey, K.sysDailyCost))));
+    set("without", money(this._num(this._stateFor(byKey, K.sysDailyCostWithout))));
+    const attrs = day.attributes || {};
+    gain("saving", saving);
+    // Sun put away and not used yet reads as a loss until it is discharged:
+    // say so while it is what makes the day negative.
+    const stored = this._attrNum(attrs, "stored_sun") || 0;
+    set("saving-hint", saving <= -0.005 && stored <= -0.005 ? this._t("savPending") : "");
+    lines(attrs, ["home_cover", "grid_sale", "grid_charge", "stored_sun"]);
+    // The panels' share exists only with a solar production sensor.
+    const solarDay = this._stateFor(byKey, K.sysDailySolarSavings);
+    const solar = this._num(solarDay);
+    body.querySelector(".sav-fig-bare").hidden = solar == null;
+    for (const el of body.querySelectorAll(".sav-block-solar, .sav-block-day")) el.hidden = solar == null;
+    if (solar != null) {
+      set("bare", money(this._num(this._stateFor(byKey, K.sysDailyCostBare))));
+      gain("solar", solar);
+      gain("day", saving + solar);
+      lines(solarDay.attributes || {}, ["solar_self", "solar_export"]);
+    }
+    const total = this._stateFor(byKey, K.sysTotalSavings);
+    const since = total && total.attributes && total.attributes.since;
+    let foot = "";
+    const green = (v) => (v != null && v >= 0 ? `<span class="sav-gain">${money(v)}</span>` : money(v));
+    if (since) {
+      const date = new Date(`${since}T00:00:00`).toLocaleDateString(this._lang());
+      const battery = this._num(total);
+      const solarTotal = this._num(this._stateFor(byKey, K.sysTotalSolarSavings));
+      foot = solarTotal == null
+        ? this._t("savSince", { date, value: green(battery) })
+        : this._t("savSinceBoth", {
+          date, battery: green(battery), solar: green(solarTotal),
+          total: green((battery || 0) + solarTotal),
+        });
+    }
+    body.querySelector(".sav-total").innerHTML = foot;
+    const notes = [];
+    if (attrs.net_balance) notes.push(this._t("savNetBalance"));
+    if (attrs.sell_price === "buy") notes.push(this._t("savSellBuy"));
+    const gap = this._attrNum(attrs, "hours_without_data");
+    if (gap != null && gap >= 0.1) notes.push(this._t("savNoData", { hours: this._nf(gap, 1) }));
+    set("note", notes.join(" "));
+    this._updateSavingsMonths(byKey, money, solar != null);
+  }
+
+  /** Calendar months, newest first; rebuilt only when the figures change. */
+  _updateSavingsMonths(byKey, money, withSolar) {
+    const history = this._stateFor(byKey, K.sysSavingsHistory);
+    const months = (history && history.attributes && history.attributes.months) || [];
+    const details = this._r.savBody.querySelector(".sav-by-month");
+    details.hidden = months.length === 0;
+    const key = JSON.stringify([months, withSolar, this._lang()]);
+    if (key === this._savMonthsKey) return;
+    this._savMonthsKey = key;
+    const cell = (text, cls) => `<span class="${cls}">${text}</span>`;
+    const head = [cell(this._t("savMonth"), "muted"), cell(this._t("savColBattery"), "muted num")];
+    if (withSolar) head.push(cell(this._t("savColSolar"), "muted num"), cell(this._t("savColTotal"), "muted num"));
+    head.push(cell(this._t("savPaid"), "muted num"));
+    const rows = months.map((row) => {
+      const [year, month] = String(row.month).split("-").map(Number);
+      const label = new Date(year, month - 1, 1)
+        .toLocaleDateString(this._lang(), { month: "long", year: "numeric" });
+      const figure = (v) => cell(money(v), v >= 0 ? "num sav-gain" : "num");
+      const cells = [cell(label, ""), figure(Number(row.battery))];
+      if (withSolar) {
+        cells.push(figure(Number(row.solar)), figure(Number(row.battery) + Number(row.solar)));
+      }
+      // Months stored before the cost was listed have no such figure.
+      cells.push(cell(money(row.paid == null ? null : Number(row.paid)), "num"));
+      return cells.join("");
+    });
+    const box = details.querySelector(".sav-months");
+    box.style.gridTemplateColumns = withSolar ? "1fr auto auto auto auto" : "1fr auto auto";
+    box.innerHTML = head.join("") + rows.join("");
+  }
+
   _buildDailyCard() {
     const { card } = this._card(this._t("cardDaily"), "mdi:calendar-today");
     card.classList.add("daily-card");
@@ -5555,6 +5757,8 @@ class MarstekVenusPanel extends HTMLElement {
       r.dExpectedV.innerHTML = `${this._nf(expected, 2)}${u}`;
       r.dExpectedBar.style.width = (expected / max) * 100 + "%";
     }
+
+    this._updateSavingsCard();
 
     // ----- diagnostics (section 2, two columns) -----
     const ds = m.diagStates || {};
@@ -8095,11 +8299,13 @@ class MarstekVenusPanel extends HTMLElement {
       .daily-op-swatch-hourly-balance { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in oklab, var(--daily-op-hourly-balance) var(--daily-op-shade-opacity), transparent) 3px 5px); border-color: var(--daily-op-hourly-balance); }
       .daily-op-swatch-discharge { background: color-mix(in oklab, var(--daily-op-discharge) var(--daily-op-shade-opacity), transparent); }
       .daily-op-swatch-hold { background-image: linear-gradient(135deg, color-mix(in oklab, var(--daily-op-hold) var(--daily-op-shade-opacity), transparent) 25%, transparent 25%, transparent 50%, color-mix(in oklab, var(--daily-op-hold) var(--daily-op-shade-opacity), transparent) 50%, color-mix(in oklab, var(--daily-op-hold) var(--daily-op-shade-opacity), transparent) 75%, transparent 75%); background-size: 6px 6px; border-color: var(--daily-op-hold); }
+      .daily-op-swatch-grid-standby { background-image: linear-gradient(135deg, color-mix(in oklab, var(--daily-op-grid) var(--daily-op-shade-opacity), transparent) 25%, transparent 25%, transparent 50%, color-mix(in oklab, var(--daily-op-grid) var(--daily-op-shade-opacity), transparent) 50%, color-mix(in oklab, var(--daily-op-grid) var(--daily-op-shade-opacity), transparent) 75%, transparent 75%); background-size: 6px 6px; border-color: var(--daily-op-grid); }
       .daily-op-swatch-not-needed { background: color-mix(in oklab, var(--daily-op-not-needed) var(--daily-op-shade-opacity), transparent); }
       .daily-op-line { display: inline-block; width: 15px; height: 0; border-top: 2px solid var(--ink); }
       .daily-op-line-solar { border-color: var(--daily-op-solar-line); }
       .daily-op-line-consumption { border-color: var(--home); border-top-style: dashed; }
       .daily-op-line-soc { border-color: var(--daily-op-soc); }
+      .daily-op-line-soc-margin { border-color: var(--daily-op-soc); border-top-style: dotted; opacity: .75; }
       .daily-op-line-price { border-color: var(--daily-op-price); border-top-width: 1.5px; }
       .daily-op-nav { display: inline-flex; gap: 5px; margin-left: auto; flex-shrink: 0; }
       .daily-op-nav-btn { display: grid; place-items: center; width: 29px; height: 29px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); color: var(--ink-mid); cursor: pointer; --mdc-icon-size: 18px; }
@@ -8132,6 +8338,7 @@ class MarstekVenusPanel extends HTMLElement {
       .daily-op-path-consumption-forecast { stroke: var(--home); stroke-dasharray: 5 4; opacity: .78; }
       .daily-op-path-soc-actual { stroke: var(--daily-op-soc); }
       .daily-op-path-soc-forecast { stroke: var(--daily-op-soc); stroke-dasharray: 5 4; opacity: .82; }
+      .daily-op-path-soc-margin { stroke: var(--daily-op-soc); stroke-width: 1.4; stroke-dasharray: 1 5; opacity: .7; }
       .daily-op-path-price { stroke: var(--daily-op-price); stroke-width: 1.5; stroke-linecap: butt; stroke-linejoin: miter; opacity: .85; }
       .daily-op-grid { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: 24px 146px 20px; pointer-events: none; }
       .daily-op-now-marker { position: absolute; z-index: 5; top: 3px; bottom: 20px; width: 0; pointer-events: none; }
@@ -8275,6 +8482,30 @@ class MarstekVenusPanel extends HTMLElement {
       .socbar { height: 8px; border-radius: 999px; background: var(--bg-2); overflow: hidden; }
       .socbar > span { display: block; height: 100%; border-radius: 999px; background: var(--battery); transition: width 0.8s cubic-bezier(.4,0,.2,1); }
       .daily-body { display: flex; flex-direction: column; gap: 10px; }
+      .savings-card[hidden], .chart-card[hidden] { display: none !important; }
+      .sav-body { display: flex; flex-direction: column; gap: 12px; }
+      .sav-top { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+      .sav-fig { display: flex; flex-direction: column; gap: 2px; }
+      .sav-fig .num { font-size: 14px; }
+      .sav-gain { color: var(--accent); }
+      .sav-cost { display: flex; flex-direction: column; gap: 6px; font-size: 13px; padding-top: 10px; border-top: 1px solid var(--line); }
+      .sav-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 28px; }
+      .sav-block { display: flex; flex-direction: column; gap: 4px; }
+      .sav-block-h { display: flex; flex-direction: column; gap: 2px; }
+      .sav-lines { margin-top: 8px; }
+      .sav-block-h .num { font-size: 20px; }
+      /* Battery, panels and the day's total share the card's width in one row:
+         never wider, never a second row; without panels the battery takes it all. */
+      .sav-heads { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px 16px; }
+      .sav-fig[hidden], .sav-block[hidden] { display: none; }
+      .sav-block-h.clickable { cursor: pointer; }
+      .sav-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+      .sav-foot { display: flex; flex-direction: column; gap: 2px; font-size: 13px; padding-top: 10px; border-top: 1px solid var(--line); }
+      .sav-note, .sav-hint { font-size: 11px; }
+      .sav-history[hidden] { display: none; }
+      .sav-history > summary { cursor: pointer; font-size: 13px; color: var(--ink-mid); }
+      .sav-months { display: grid; gap: 4px 20px; margin-top: 8px; font-size: 13px; }
+      .sav-months .num { text-align: right; }
       .daily-row { display: flex; flex-direction: column; gap: 4px; }
       .daily-row-forecast { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
       .daily-row-forecast .socbar > span,

@@ -522,6 +522,30 @@ def test_slot_start_notification():
     assert "2 slot(s) remaining" in message
 
 
+def test_slot_start_shows_the_slots_own_energy():
+    """#955: a 0.1 kWh top-up read as a long charge at the contracted power."""
+    schedule = _schedule([0.10, 0.12])
+    first = schedule.selected_slots[0]
+    schedule.slot_energy_targets_kwh = {first: 0.102}
+    for lang in ("en", "es", "de", "fr", "nl", "ca"):
+        _, message, _ = notifications.format_slot_start_notification(
+            first, schedule, unit="€/kWh", max_contracted_power=5000, now=_DAY, lang=lang
+        )
+        assert "0.10 kWh" in message and "5000" not in message
+    _, message, _ = notifications.format_slot_start_notification(
+        schedule.selected_slots[1], schedule, unit="€/kWh", max_contracted_power=5000, now=_DAY
+    )
+    assert "Charging at max 5000W" in message  # no energy for this slot
+    # Nor a slot that charges until it ends, or an empty target.
+    for change in ({"slot_charge_to_end": frozenset({first})}, {"slot_energy_targets_kwh": {first: 0.0}}):
+        for name, value in change.items():
+            setattr(schedule, name, value)
+        _, message, _ = notifications.format_slot_start_notification(
+            first, schedule, unit="€/kWh", max_contracted_power=5000, now=_DAY
+        )
+        assert "Charging at max 5000W" in message
+
+
 def test_slot_start_last_slot():
     schedule = _schedule([0.10])
     title, message, _ = notifications.format_slot_start_notification(
@@ -676,10 +700,11 @@ def test_optimizer_plan_without_charge_still_names_its_orders():
     )
     assert "NOT needed" in title
     assert (
-        "🗓️ Plan by slot:\n\n"
+        "<details><summary>🗓️ Plan by slot:</summary>\n\n"
         "| Slot | Price |\n|---|---|\n"
         "| 🔒 19:00–19:30 | 0.3000 €/kWh |\n\n"
         "Legend:\n🔒 Battery kept for later (the house buys from the grid)\n\n"
+        "</details>\n\n"
     ) in message
     assert (
         "💶 Selling to the grid:\n\n| Slot | Power |\n|---|---|\n"
@@ -709,6 +734,33 @@ def test_optimizer_cheaper_to_import_is_not_a_warning():
     message = notifications.format_dynamic_pricing_notification(
         decision, None, arbitrage_margin=0.05, **_DP_CFG)[1]
     assert "0.0500 €/kWh arbitrage margin" in message
+
+
+def test_optimizer_plan_that_buys_nothing_is_not_a_full_battery():
+    # Weekly full charge day, 48 % battery, the sun fills it: the scalar
+    # balance asks for the weekly gap, the plan books nothing (30 Nov 2026:
+    # the card said "nothing can be stored now" with a 4.87 kWh deficit).
+    decision = _decision(should_charge=True, energy_deficit_kwh=4.87, avg_soc=48.0,
+                         planner="optimizer", chronological_plan_reason="ok",
+                         weekly_full_charge_active=True)
+    title, message, _ = notifications.format_dynamic_pricing_notification(
+        decision, None, plan_orders={"weekly_full_at": _DAY}, **_DP_CFG)
+    assert title.endswith("NOT needed")
+    assert "nothing can be stored now" not in message
+    assert "Energy deficit" not in message and "4.87" not in message
+
+
+@pytest.mark.parametrize("extra, orders", [
+    ({"weekly_full_charge_active": True}, {}),  # the plan does not reach the top
+    ({"floor_active": True}, {}),
+    ({"deferred_to_next_day": True}, {}),
+])
+def test_optimizer_plan_that_buys_nothing_keeps_the_cards_that_still_need_the_grid(extra, orders):
+    decision = _decision(should_charge=True, energy_deficit_kwh=4.87, planner="optimizer",
+                         chronological_plan_reason="ok", **extra)
+    title, _, _ = notifications.format_dynamic_pricing_notification(
+        decision, None, plan_orders=orders, **_DP_CFG)
+    assert not title.endswith("NOT needed")
 
 
 def test_optimizer_price_info_groups_the_cheap_hours_without_tags():
@@ -1072,7 +1124,7 @@ def test_saving_line_closes_a_charge_plan_after_its_table():
     # After the table and its legend, a blank line apart.
     assert (
         "| **Total** | 0.1035 €/kWh | 1.70 kWh | ~0.40 € |\n\n"
-        "Legend:\n🔌 Grid charge\n\n" + _SAVING.format("0.25")
+        "Legend:\n🔌 Grid charge\n\n</details>\n\n" + _SAVING.format("0.25")
     ) in message
 
 
@@ -1084,6 +1136,7 @@ def test_saving_line_shows_on_a_plan_that_only_holds():
     assert (
         "| 🔒 19:00–19:15 | 0.3000 €/kWh |\n\n"
         "Legend:\n🔒 Battery kept for later (the house buys from the grid)\n\n"
+        "</details>\n\n"
         + _SAVING.format("0.05")
     ) in message
 
@@ -1188,7 +1241,7 @@ def test_the_plan_says_when_the_battery_runs_empty_and_at_what_price():
     # One row per price (0.3 kWh at 0.20, 0.1 at 0.10). The total closes the
     # one table: all the plan buys, 1.03 kWh for 0.03 + 0.03 + 0.06 + 0.01.
     assert (
-        "\n\n🗓️ Plan by slot:\n\n"
+        "\n\n<details><summary>🗓️ Plan by slot:</summary>\n\n"
         "| Slot | Price | Energy | Cost |\n|---|---|---|---|\n"
     ) in message
     assert (
@@ -1198,10 +1251,11 @@ def test_the_plan_says_when_the_battery_runs_empty_and_at_what_price():
         "Legend:\n🔌 Grid charge\n"
         "🔒 Battery kept for later (the house buys from the grid)\n"
         "🪫 Battery empty (the house buys from the grid)\n\n"
+        "</details>\n\n"
     ) in message
     assert "\n\n\n" not in message
     assert (
-        "🗓️ Plan por tramos:\n\n"
+        "<details><summary>🗓️ Plan por tramos:</summary>\n\n"
         "| Tramo | Precio | Energía | Coste |\n|---|---|---|---|\n"
         "| 🔌 mié 25 · 07:00–07:15 | 0.0890 €/kWh | 0.31 kWh | ~0.03 € |\n"
     ) in _screenshot_message("es")[1]
@@ -1248,3 +1302,21 @@ def test_charge_holds_and_empty_are_one_table_in_time_order():
         "| **Total** | 0.1155 €/kWh | 4.86 kWh | ~0.58 € |\n"
     ) in message
     assert message.count("| Tramo |") == 1
+
+
+def test_quarters_at_close_prices_join_into_one_row_with_their_price_range():
+    """15-minute prices: back-to-back quarters within 5 % are one row showing
+    the price range; a real price jump still opens a new row. The total is
+    unchanged by the joining."""
+    start = datetime(2026, 11, 29, 9, 0, tzinfo=timezone.utc)
+    prices = [0.3976, 0.3854, 0.4012, 0.4300]  # the last is > 5 % above 0.3854
+    rows = [
+        (start + timedelta(minutes=15 * i), start + timedelta(minutes=15 * (i + 1)), p, 0.2, p * 0.2)
+        for i, p in enumerate(prices)
+    ]
+    lines = notifications._table({"🔒": rows}, start, "en", "€/kWh")
+    assert lines[2:] == [
+        "| 🔒 09:00–09:45 | 0.3854–0.4012 €/kWh | 0.60 kWh | ~0.24 € |",
+        "| 🔒 09:45–10:00 | 0.4300 €/kWh | 0.20 kWh | ~0.09 € |",
+        "| **Total** | 0.4036 €/kWh | 0.80 kWh | ~0.32 € |",
+    ]

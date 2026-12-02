@@ -54,6 +54,12 @@ from .energy import (
 )
 from .tracking.consumption_profile import INTERVAL_COUNT, INTERVAL_MINUTES
 from .sensors.aggregate_sensors import AGGREGATE_SENSOR_DEFINITIONS, SYSTEM_BATTERY_CELL_POWER_DEFINITION, MarstekVenusAggregateSensor, DailyGridAtMinSocSensor, SystemAlarmSensor, PdControlQualitySensor
+from .sensors.savings_sensors import (
+    SAVINGS_SENSOR_KINDS,
+    SOLAR_SAVINGS_SENSOR_KINDS,
+    SavingsHistorySensor,
+    SavingsSensor,
+)
 from .sensors.calculated_sensors import (
     MarstekVenusEfficiencySensor,
     MarstekVenusStoredEnergySensor,
@@ -296,6 +302,16 @@ async def async_setup_entry(
     if controller and getattr(controller, "consumption_sensor", None):
         entities.append(DailyGridImportEnergySensor(controller))
         entities.append(DailyGridExportEnergySensor(controller))
+    # Cost of the day with and without the battery: only with a price source.
+    savings = getattr(controller, "_savings_tracker", None)
+    if savings is not None:
+        kinds = list(SAVINGS_SENSOR_KINDS)
+        if savings.has_solar:
+            kinds += SOLAR_SAVINGS_SENSOR_KINDS
+        entities.extend(
+            SavingsSensor(controller, savings, kind, hass.config.currency) for kind in kinds
+        )
+        entities.append(SavingsHistorySensor(savings, hass.config.currency))
 
     # Quarter-hour household profile.  It is diagnostic-only and remains
     # available even while it is learning; control consumers explicitly inspect
@@ -750,6 +766,7 @@ class WeeklyFullChargeSensor(SensorEntity):
             "Disabled": "disabled",
             "Charging to 100%": "charging",
             "Complete": "complete",
+            "Skipped": "skipped",
         }.get(state, "idle")
 
     @property
@@ -1054,6 +1071,12 @@ class IntegrationStatusSensor(SensorEntity):
         capacity_state = self._capacity_protection_state_key()
         if capacity_state:
             return capacity_state
+
+        # Deliberate export into a price peak (#270). The manager only reports
+        # "active" once its own guards (peak shaving, blockers) let it export.
+        high_price_mgr = getattr(c, "_high_price_discharge_mgr", None)
+        if high_price_mgr is not None and high_price_mgr.get_status().get("state") == "active":
+            return "high_price_discharge"
 
         discharge_blockers = c.get_discharge_blockers()
         if "price_discharge" in discharge_blockers:
@@ -1535,6 +1558,7 @@ def _timeline_projection_extension(value: object) -> list[dict[str, object]]:
         "discharge_from_battery_kwh",
         "stored_energy_end_kwh",
         "soc_end_pct",
+        "soc_margin_end_pct",
         "charge_power_w",
         "discharge_power_w",
     }
@@ -2218,6 +2242,11 @@ def _daily_operation_timeline_attributes(controller: object) -> dict[str, object
                     source, ("soc_end_pct", "stored_soc_end_pct"), operations
                 ),
                 _timeline_energy,
+                None,
+            ),
+            "soc_margin_end_pct": _timeline_array(
+                _timeline_find(source, ("soc_margin_end_pct",), operations),
+                _timeline_soc,
                 None,
             ),
             "observed_seconds_by_action": observed,

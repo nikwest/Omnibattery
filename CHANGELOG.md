@@ -1,5 +1,46 @@
 # Changelog
 
+## [2.0.0b5] - 2026-12-02
+
+### Added
+
+- **Remove a single special device** (#975): each device's form in the options has a *Remove this device* switch; before, the only ways were removing them all or stopping the flow before the last ones. Thanks to @bertsmelik.
+
+### Changed
+
+- **Solar Forecast Safety Margin follows the last 7 days**: the learned margin reads the last 7 usable days instead of 14, so a bad week stops weighing on it a week sooner.
+- **A negative battery saving explains itself**: while the day's battery saving is negative and the battery has stored sun, the card says that the stored sun is the reason and that it evens out when the battery gives it back.
+- **Savings card: the day's total, and a clearer surplus line**: with a solar production sensor the card shows, next to the battery and panels figures, what they saved together today; *Surplus sold* is now *Surplus (what would sell with no battery)*, since part of it is stored, not sold.
+- **The slot-start notification shows the slot's energy** (#955): *Charging 0.10 kWh in this slot* instead of *Charging at max 2500W* (the contracted power, not the charge) when the plan gives the slot a fixed amount.
+
+### Fixed
+
+- **A plan made near full charges the night at full power** (#984): a plan made while a battery charged its last percent sized every later slot at the 200 W of that top-of-charge taper, so the night booked 12 hours for under 3 kWh. Later slots now use each battery's configured charge power, and a battery full now counts with the room it will have once the fleet has drained. Thanks to @ssorgatem.
+- **The *Predictive Charging: STARTED* notice no longer outlives its slot** (#955): it also gives way to the plan when the slot ends through an error, a silent grid meter or a settings change, and is removed when predictive charging is overridden or switched off. Thanks to @ssorgatem.
+- **Savings count a device the grid sensor does not see**: what the battery or the panels feed to an excluded device left out of the home consumption sensor was booked as a sale at the export price; it is a purchase avoided, and its consumption is now part of the day's cost.
+- ⚠️ **An excluded device's activity sensor reads the whole state** (#975): a state that only contained a charging word (*Ready to Charge*, *Charging stopped*, *Discharging*) counted as charging and held the battery, all night through a planned grid charge. Only the exact words count now (*on*, *Charging*, *Cargando*, *Laden*...); a charger reporting anything else, like *Charging (solar)*, reads as not charging. Thanks to @bertsmelik.
+- **A special device's sensors can be cleared** (#975): emptying the power, activity or remaining-energy sensor in the options put the old sensor back on save. Thanks to @bertsmelik.
+
+## [2.0.0b4] - 2026-11-30
+
+### Added
+
+- **Cost of the day with and without the battery**: with a price source, a *Savings today* card in the Overview (in place of *SOC · today*) shows what the day cost, what it would have cost with no battery and with no panels, and what each one saved, by day and by calendar month. With Hourly Net Balance on, each hour is settled on its net energy. Not a bill.
+
+### Changed
+
+- **Integration Status shows the sale into a price peak**: while High-Price Discharge is exporting, the status reads *Selling to Grid at High Price* (`high_price_discharge`) instead of *Discharging*.
+- **The plan notification folds its slot table** (#971): *Plan by slot* opens on a click, table and legend inside. Automations that forward the text now get its `<details>`/`<summary>` tags; the Telegram blueprint strips them, update it. Thanks to @vdiele.
+- ⚠️ **Weekly Full Charge skips a battery that was full in the last 3 days**: a battery that reached 100 % on one of the 3 days before the weekly day keeps its normal limit that week, and the others still charge to 100 %; when every battery was full the sensor reads *Skipped* and nothing is charged.
+- **Daily Operation shows the day the plan decided on**: a dotted *SOC with solar margin* line follows the battery on the forecast minus the solar safety margin, next to the forecast line. It appears when the two differ (Dynamic Pricing plans only), and explains holds and purchases the plain forecast would not need. A grid charge booked for that day, which the plain forecast makes unnecessary, shows as a hatch: *Grid charge if the sun falls short*.
+
+### Fixed
+
+- **Plan card on a day the sun covers**: when the plan buys nothing (a Weekly Full Charge the sun completes), the card says no grid charge is needed instead of *nothing can be stored now* with an energy deficit.
+- **Weekly Full Charge holds in one block**: on the weekly day the plan no longer alternates hold and discharge between night hours at the same price, nor moves the held hours at each re-plan.
+- **Weekly Full Charge slots no longer show as `deficit`** (PR#969): in the `selected_hours` attribute of *Predictive Charging Active* and in the diagnostics, a grid-charge slot the plan books while the weekly full charge is still pending showed the purpose `deficit`, even with no energy deficit. It now shows `weekly_full`. Display only: the slots charge as before. Thanks to @anorakophobia.
+- **A Weekly Full Charge that can't reach 100 % no longer holds the battery** (#880, PR#973): with every slot above the Max Price Threshold and too little sun, the plan held the battery through the whole window for a 100 % it could never reach, while the house ran on the grid in the evening peak. It now plans the window without the shortfall: it holds only where the Discharge Reserve would and a hold pays for itself, still charges in every slot it may (as far as it can), and the weekly charge waits for the next run. Thanks to @syphernl.
+
 ## [2.0.0b3] - 2026-11-27
 
 ### Added
@@ -32,7 +73,7 @@
 ### Changed
 
 - **Notifications are now switchable by category and follow Home Assistant's language**: **Charge plan** (the existing Predictive Charging Notifications switch, now only for plans with a charge), **Plan info**, **Execution** and **Modes** switches, in a new Notifications card in the panel's Control tab. Alarms, faults and cell alerts cannot be muted. Languages: en, es, ca, de, fr, nl.
-- **The plan notification is easier to read**: charge slots come in a table, slots on other days carry their date and are sorted, holds and sales are listed, and a new line estimates what the plan (charges, holds and sales) saves against using the battery with no plan. Charges and holds show the quarters they really run in (not the whole price hour), and the charge, the holds and the hours the battery is empty (what the house then buys, one row per price) are one table in time order, each row with its icon (legend under the table), a cost column and a total row at the end, which replace the average price and estimated cost lines. Battery, sun, house consumption and the figures that follow from them (grid charge, deficit, what is available) come in one table; sales to the grid, room made for the sun and the price slots of the negative-price and price-info notifications are tables too, with a column per day when the plan reaches tomorrow, and a row for the sun left after the solar safety margin, which is what the plan counts on. The maximum charge and discharge power are a table as well, and the charge one names only the limit that binds (Maximum Grid Import or batteries).
+- **The plan notification is easier to read**: charge slots come in a table, slots on other days carry their date and are sorted, holds and sales are listed, and a new line estimates what the plan (charges, holds and sales) saves against using the battery with no plan. Charges and holds show the quarters they really run in (not the whole price hour), and the charge, the holds and the hours the battery is empty (what the house then buys, one row per price; back-to-back quarters within 5 % of each other are one row showing the price range) are one table in time order, each row with its icon (legend under the table), a cost column and a total row at the end, which replace the average price and estimated cost lines. Battery, sun, house consumption and the figures that follow from them (grid charge, deficit, what is available) come in one table; sales to the grid, room made for the sun and the price slots of the negative-price and price-info notifications are tables too, with a column per day when the plan reaches tomorrow, and a row for the sun left after the solar safety margin, which is what the plan counts on. The maximum charge and discharge power are a table as well, and the charge one names only the limit that binds (Maximum Grid Import or batteries).
 - **Solar Forecast Safety Margin learns from your forecast's misses**: with no value set it follows how far the day's first forecast fell short of the real sun over the last 14 days (80th percentile, up to 50 %; 10 % until there are 7 days, which it first looks for in the Recorder). Installs that never set a value switch to it. A set value stays; “Use measured” in the panel's value editor goes back to the learned one. The room before negative-price hours keeps the set value or 10 %.
 - **Notification titles now read "Area: state"** (e.g. *Manual Mode: active*, *Predictive Charging: disabled*, *Cell Balance: ...*). IDs do not change, so the blueprints keep working, but automations that match the old English titles must be updated. The Telegram blueprint forwards the text in Home Assistant's language.
 - **Peak Shaving for Excluded Devices switch removed** (#949): Maximum Grid Import always counts excluded devices; with Peak Shaving on, a planned grid charge now counts them too, as with the switch on. Remove it from automations and dashboards. Thanks to @Wimpie-ccc.
