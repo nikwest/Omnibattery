@@ -638,6 +638,38 @@ def _apply_driver_dynamic_limit(
     return max(0, int(dynamic))
 
 
+def _floor_passthrough_w(controller, coordinator) -> Optional[int]:
+    """Panel power a battery at its discharge floor may still deliver (#848), or None.
+
+    Only at the floor, or in the re-entry band above it while latched: below
+    it the panels must recharge it, past the band its normal limits apply. None
+    too when the driver offers nothing, the battery already stopped delivering
+    or the figure is under the PD's minimum discharge power.
+    """
+    passthrough_fn = getattr(getattr(coordinator, "driver", None), "floor_passthrough_w", None)
+    data = getattr(coordinator, "data", None)
+    if passthrough_fn is None or not data:
+        return None
+    passthrough = passthrough_fn(data)
+    if (
+        not passthrough
+        or passthrough < controller.min_discharge_power
+        or getattr(coordinator, "_discharge_refused_soc", None) is not None
+    ):
+        return None
+    # The higher of the block's floor (slot override) and the availability one.
+    floor = max(
+        controller._effective_discharge_min_soc(coordinator)[0],
+        effective_min_soc(coordinator),
+    )
+    soc = data.get("battery_soc", 0)
+    if soc < floor or (
+        soc > floor and not getattr(coordinator, "_discharge_min_soc_latched", False)
+    ):
+        return None
+    return passthrough
+
+
 def _delivered_toward(data: dict, cell_power: float, *, is_charge: bool) -> float:
     """Power (W, unsigned) delivered toward the commanded direction.
 
@@ -1261,10 +1293,9 @@ class ChargeDischargeController:
         self._dp_excluded_demand_reeval_count = 0  # claim-driven re-evaluations today (daily cap)
         self._dp_last_eval_solar_remaining_kwh = None  # remaining solar forecast at last DP (re)eval
         self._dp_last_eval_solar_produced_kwh = None  # solar produced when that forecast was read
+        self._dp_last_eval_solar_periods = None  # dated forecast periods at last DP (re)eval
         self._dp_price_publication_reeval_date = None  # day tomorrow's prices already triggered a replan
         self._dp_solar_forecast_reeval_at = None  # last forecast-driven re-evaluation (cooldown)
-        self._dp_solar_forecast_reeval_count = 0  # forecast-driven re-evaluations today (daily cap)
-        self._dp_solar_forecast_reeval_date = None  # day that cap belongs to (time slot has no daily reset)
         self._dp_config_dirty = False  # a balance knob moved; rebuild on the next DP cycle
         self._predictive_balance_fingerprint = None  # seeded once the coordinators exist
         # Smart pre-discharge is runtime-only.  Plans are rebuilt after restart;
@@ -3292,6 +3323,10 @@ class ChargeDischargeController:
                 ),
             )
             limit = _apply_driver_dynamic_limit(coordinator, limit)
+            # At its floor a battery may only pass its panels through (#848).
+            passthrough = _floor_passthrough_w(self, coordinator)
+            if passthrough is not None:
+                limit = min(limit, passthrough)
             return self._apply_slot_power_ceiling(coordinator, False, limit)
 
         limit = getattr(
@@ -4567,7 +4602,8 @@ class ChargeDischargeController:
             floor_soc, min_soc_source = self._effective_discharge_min_soc(coordinator)
             # The aggregate, also on a coupled-pack battery: its BMS rotates
             # packs and stops on the total, not on the first pack (issue #545).
-            if current_soc <= floor_soc:
+            # Panels passing through keep it out of the block (#848).
+            if current_soc <= floor_soc and not _floor_passthrough_w(self, coordinator):
                 self.set_discharge_block(
                     "min_soc",
                     "min_soc",
@@ -5164,7 +5200,10 @@ class ChargeDischargeController:
                     coordinator._discharge_min_soc_latched = True
                 elif current_soc >= min_soc_floor + DISCHARGE_MIN_SOC_REENTRY_MARGIN:
                     coordinator._discharge_min_soc_latched = False
-                if current_soc > min_soc_floor:
+                if _floor_passthrough_w(self, coordinator):
+                    # Its panels, capped in _battery_power_limit (#848).
+                    available_batteries.append(coordinator)
+                elif current_soc > min_soc_floor:
                     if getattr(coordinator, "_discharge_min_soc_latched", False):
                         _LOGGER.debug(
                             "%s: Skipping discharge - min-SOC re-entry hysteresis "
@@ -8828,13 +8867,17 @@ class ChargeDischargeController:
         when the surplus ends, and a battery filling from its own PV, which
         leaves the meter at zero, would read as an export nobody makes.
 
-        What a NOM battery discharges is no surplus either: it holds the meter
-        at zero under a load step, and without counting it a charge from the sun
-        would go on out of its cells.
+        What an observed battery discharges is no surplus either, with or without
+        a mode entity: a NOM one holds the meter at zero under a load step, and
+        one run by its operator sells into the grid; without counting it a charge
+        from the sun would go on out of its cells. Only while its telemetry is
+        live: a lost one's last discharge would hide the sun for good.
         """
         powers = ChargeDischargeController._uncommanded_battery_powers(self)
         charging = sum(max(0.0, power) for _, power in powers)
-        giving = sum(max(0.0, -power) for c, power in powers if supports_nom_mode(c))
+        giving = sum(
+            max(0.0, -power) for c, power in powers if is_observed(c) and c.is_available
+        )
         if charging <= 0 and giving <= 0:
             return grid_w
         adjusted = max(
