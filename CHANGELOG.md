@@ -4,6 +4,19 @@
 
 ### Changed
 
+- **Changing a battery's max charge power re-plans** (#978): grid-charge slots are sized with the new limit at once, not at the next scheduled evaluation.
+- **Target Grid Power help warns about grid charging** (#875): a positive value charges from the grid at any price, and the Charge price ceiling doesn't limit it.
+- **Guaranteed Minimum SOC is a level to have at sunrise** (#1001): without a Charge Price Ceiling the plan buys what is missing in the cheapest hours before the sun instead of at once at any price, and no longer holds the battery at it all night. Thanks to @MichielVM88.
+- **Savings leave out read-only batteries** (#823): like the plan, they count only batteries Omnibattery commands; a read-only battery's trades count as house consumption. Thanks to @michailVS22.
+
+### Fixed
+
+- **High-Price Sale no longer sells on its own right after a reload** (#1000): until the startup plan was ready it could sell for a few seconds inside a quarter the plan held, and its status kept showing that old plan's sales while the optimizer decided them. Thanks to @FutureCow.
+
+## [2.0.0b6] - 2026-12-04
+
+### Changed
+
 - **Daily Operation draws the sun with the safety margin**: a dotted *Solar with margin* line follows the solar forecast less the Solar Forecast Safety Margin while predictive charging is on, and the tooltip shows its value and the *SOC with solar margin* one.
 - **Smaller Home Assistant database** (#990): the status, three-phase protection, consumption profile, home consumption, savings, net balance, PD quality and other diagnostic sensors no longer store their fast-changing attributes in the history; states and live attributes are unchanged. Thanks to @Nieass.
 
