@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 
+from .alphaess import AlphaEssModbusDriver
 from .anker import AnkerModbusDriver
 from .apsystems_ezhi import ApsystemsEzhiDriver
 from .base import BatteryDriver, DriverTraits
@@ -19,6 +20,7 @@ from .huawei import HuaweiSolarDriver
 from .indevolt import IndevoltDriver
 from .marstek import MarstekModbusDriver
 from .sessy import SessyLocalDriver
+from .solis_nexus import SolisNexusDriver
 from .victron import VictronEssDriver
 from .zendure import ZendureLocalDriver
 
@@ -36,6 +38,8 @@ DRIVERS: dict[str, type[BatteryDriver]] = {
     "victron": VictronEssDriver,
     "generic_ha": GenericHaEntityDriver,
     "apsystems_ezhi": ApsystemsEzhiDriver,
+    "alphaess": AlphaEssModbusDriver,
+    "solis_nexus": SolisNexusDriver,
 }
 DEFAULT_BRAND = "marstek"
 

@@ -454,6 +454,7 @@ def test_every_variant_is_in_the_table():
     assert {BRAND for BRAND in BRAND_CONFIGS} == {
         "marstek", "zendure", "esphome", "anker", "sessy", "indevolt", "huawei", "hoymiles",
         "victron",
+        "alphaess",
     }
 
 
@@ -475,7 +476,7 @@ def test_drivers_that_publish_ac_power_and_the_ac_port():
             publishes_port.add(path.stem)
     # Marstek's ``ac_power`` is a register in ``const/registers_*.py``; huawei names
     # the key only to say it does NOT publish it.
-    assert publishes_ac - {"huawei", "marstek"} == {"esphome", "anker", "indevolt"}
+    assert publishes_ac - {"huawei", "marstek"} == {"esphome", "anker", "indevolt", "alphaess"}
     registers = base.parent / "const"
     assert all(
         '"ac_power"' in (registers / f"registers_{v}.py").read_text(encoding="utf-8")

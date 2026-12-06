@@ -25,6 +25,8 @@ Drivers:
     control (Multiplus/Quattro); GX values named by D-Bus service + path.
   - ``generic_ha``: HA-entity based, push, read-only (a battery another
     integration already reports; never commanded).
+  - ``alphaess``: Modbus-TCP, register based, polled (AlphaESS SMILE, also sold
+    as Zinvolt).
 
 See ``docs/plans/driver_abstraction.md`` for the phased extraction plan.
 """

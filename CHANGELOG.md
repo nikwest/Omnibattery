@@ -1,9 +1,15 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0b7] - 2026-12-06
+
+### Added
+
+- **Zonneplan Nexus (Solis) driver** (PR#1004): local Modbus TCP control of the Solis S6-EH3P10K-H-ZP inside the Zonneplan Nexus; the Zonneplan dongle must be physically removed. Thanks to @Arnoudd.
+- **AlphaESS SMILE / Zinvolt driver** (PR#1003): local Modbus TCP control of AlphaESS SMILE storage systems, including Zinvolt-branded units, without the vendor cloud. Thanks to @bochelork.
 
 ### Changed
 
+- **Battery brands in alphabetical order**: in the setup wizard's brand list and in the docs, with "Other battery via Home Assistant entities" last. The docs home, compatibility page and README now also list AlphaESS, APsystems and Zonneplan Nexus.
 - **Changing a battery's max charge power re-plans** (#978): grid-charge slots are sized with the new limit at once, not at the next scheduled evaluation.
 - **Target Grid Power help warns about grid charging** (#875): a positive value charges from the grid at any price, and the Charge price ceiling doesn't limit it.
 - **Guaranteed Minimum SOC is a level to have at sunrise** (#1001): without a Charge Price Ceiling the plan buys what is missing in the cheapest hours before the sun instead of at once at any price, and no longer holds the battery at it all night. Thanks to @MichielVM88.
@@ -11,7 +17,12 @@
 
 ### Fixed
 
+- **Docs links**: the site's own URLs used `/omnibattery/` instead of `/Omnibattery/`, so the canonical links and the two old Spanish redirects led to a 404.
+- **Plan notification table** (#1002): when the plan ends at sunrise the sun shows under Today (none at night), and quarters with nothing to keep no longer list as 🔒 at 0.00 kWh. Thanks to @hans-2022.
+- **Zonneplan export from 2027, and the sun bonus on battery export** (#326, #997, PR#986): from 1 January 2027 export is valued at bare EPEX, plus the sun bonus in daylight. The bonus now also pays battery export and is worked out on bare EPEX, so it is slightly lower from now on. Thanks to @TvdBrink, @devries104-rgb and @OggVorbis.
 - **High-Price Sale no longer sells on its own right after a reload** (#1000): until the startup plan was ready it could sell for a few seconds inside a quarter the plan held, and its status kept showing that old plan's sales while the optimizer decided them. Thanks to @FutureCow.
+- **The plan respects the system discharge power limit** (#1005): with the optional system limit below the batteries' sum, the plan counted on the full sum and bought too much from the grid; High-Price Sale and Smart Pre-Discharge counted on it too. Thanks to @aljenk.
+- **Time Slot keeps what a weekly charge window bought** (#1006): on the weekly full charge day the battery no longer spends it again inside the same cheap window; once the weekly charge completes the window re-plans its usual floor.
 
 ## [2.0.0b6] - 2026-12-04
 
@@ -292,7 +303,7 @@
 
 ### Added
 
-- **Indevolt SolidFlex / PowerFlex support** (#491): driver over the battery's local HTTP API for SolidFlex 2000, SolidFlex 3000 AC and PowerFlex 2000 (tested), plus PowerFlex 3000, SolidFlex/PowerFlex 1200 and SolidFlex 3600 (same API). Controls the battery in Realtime mode only and never changes the working mode; a per-battery request speed (Conservative 5 s by default, down to 1 s) backs off by itself when the battery answers slowly. See [Indevolt SolidFlex / PowerFlex](site-docs/configuration/batteries/indevolt.md).
+- **Indevolt SolidFlex / PowerFlex support** (#491): driver over the battery's local HTTP API for SolidFlex 2000, SolidFlex 3000 AC and PowerFlex 2000 (tested), plus PowerFlex 3000, SolidFlex/PowerFlex 1200 and SolidFlex 3600 (same API). Controls the battery in Realtime mode only and never changes the working mode; a per-battery request speed (Conservative 5 s by default, down to 1 s) backs off by itself when the battery answers slowly. See [Indevolt SolidFlex / PowerFlex](https://ffunes.github.io/Omnibattery/configuration/batteries/indevolt/).
 - **Dynamic Pricing plans across tomorrow once its prices are published** (#710): with tomorrow's prices and a dated solar forecast (Energy dashboard), the charge planner looks up to the sunrise after tomorrow, so tonight's slots are weighed against tomorrow's solar and evening peak. Only slots before the next sunrise are scheduled.
 - **New Dynamic Pricing sources**: Frank Energie (NL, PR#696, thanks to @GruttePier013), EnergyZero (NL, PR#705, thanks to @mhspelt) and BE Electricity Prices (Belgium, all contract kinds including time-of-use such as ENGIE Empower Flextime, no template sensor needed, thanks to @pulsarz).
 - **Predictive Charging Notifications switch** (#141): `switch.omnibattery_predictive_charging_notifications` (on by default) mutes the predictive-charging evaluation notifications; evaluations, schedules and diagnostics are unchanged. Battery alarm, cell-balance and manual-mode notifications are not affected. Thanks to @Reinvented0.

@@ -274,6 +274,22 @@
           "max_discharge_power": "Safe discharge ceiling for this installation — there is no hardware-reported value to check this against, so enter it deliberately"
         }
       },
+      "battery_connection_alphaess": {
+        "title": "Configure battery {battery_num} — Connection (AlphaESS)",
+        "description": "Enter connection details for AlphaESS SMILE / Zinvolt battery {battery_num}. Modbus TCP must be enabled on the unit. Only one Modbus client can connect at a time, so stop any other Modbus client (for example a script or another integration) first.",
+        "data": {
+          "name": "Name",
+          "host": "IP Address",
+          "port": "Modbus Port",
+          "slave_id": "Modbus Slave ID"
+        },
+        "data_description": {
+          "name": "Descriptive name to identify this battery",
+          "host": "IP address of the AlphaESS unit on your local network",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave/unit id (default 85)"
+        }
+      },
       "battery_connection_anker": {
         "title": "Configure battery {battery_num} — Connection (Anker)",
         "description": "Enter connection details for Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro battery {battery_num}. Enable Modbus TCP under Third-Party Control in the Anker app first. Only one Modbus client can connect at a time.",
@@ -559,7 +575,7 @@
           "td20_export_price": "What you are paid per exported kWh (compensación de excedentes). Leave empty if you have no compensation contract.",
           "td20_workday_entity": "Binary sensor of the Workday integration, set up for Spain with no province.",
           "export_price_sensor": "Sensor providing your export/feed-in prices, in the layout of the export provider you picked.",
-          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to the tax-inclusive export price of solar power: the bonus is €0.02/kWh on top of the tax-excluded price, then +10%. Only applies between sunrise and sunset and only when that price plus €0.02 is positive. Battery export is never valued with the bonus."
+          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to daylight export prices: +10% over the bare market price plus €0.02/kWh fee. Applies between sunrise and sunset to all export (solar and battery) when the price plus €0.02 is positive. Night export receives the bare EPEX price without bonus."
         }
       },
       "dynamic_pricing_config": {
@@ -587,7 +603,7 @@
         "data_description": {
           "price_sensor": "Sensor providing electricity prices (e.g., the official Nord Pool current-price sensor, a HACS Nordpool sensor, sensor.esios_pvpc for PVPC, or your CKW sensor for Switzerland)",
           "export_price_sensor": "Sensor providing your export/feed-in prices, in the layout of the export provider you picked.",
-          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to the tax-inclusive export price of solar power: the bonus is €0.02/kWh on top of the tax-excluded price, then +10%. Only applies between sunrise and sunset and only when that price plus €0.02 is positive. Battery export is never valued with the bonus."
+          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to daylight export prices: +10% over the bare market price plus €0.02/kWh fee. Applies between sunrise and sunset to all export (solar and battery) when the price plus €0.02 is positive. Night export receives the bare EPEX price without bonus."
         }
       },
       "realtime_price_config": {
@@ -822,6 +838,22 @@
           "indevolt_request_speed": "Every speed faster than 5s is at your own risk: you are responsible for checking that your battery, Home Assistant and network can keep up. On the device page, Request interval (effective) should keep matching your choice, and Read latency (P95) and Write latency (P95) should stay well below 1s.\n\nFeel free to try it: when the battery answers slowly or not at all, Omnibattery's Indevolt driver automatically steps back to a calmer pace until the response time has recovered."
         }
       },
+      "reconfigure_battery_alphaess": {
+        "title": "Reconfigure battery {battery_num} — Connection (AlphaESS)",
+        "description": "Update connection details for AlphaESS SMILE / Zinvolt battery {battery_num}. All other settings are preserved.",
+        "data": {
+          "name": "Name",
+          "host": "IP Address",
+          "port": "Modbus Port",
+          "slave_id": "Modbus Slave ID"
+        },
+        "data_description": {
+          "name": "Descriptive name to identify this battery",
+          "host": "New IP address of the AlphaESS unit",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave/unit id (default 85)"
+        }
+      },
       "reconfigure_battery_anker": {
         "title": "Reconfigure battery {battery_num} — Connection (Anker)",
         "description": "Update connection details for Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro battery {battery_num}. All other settings are preserved.",
@@ -933,6 +965,38 @@
         "data": {
           "restore": "Restore previous configuration"
         }
+      },
+      "battery_connection_solis_nexus": {
+        "title": "Configure battery {battery_num} — Connection (Zonneplan Nexus)",
+        "description": "Enter the inverter's local Modbus TCP connection details. The Zonneplan control dongle must be physically removed; Omnibattery is the only controller.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave ID (1–247)"
+        },
+        "data_description": {
+          "name": "A descriptive name for this battery",
+          "host": "Local IP address of the Solis inverter",
+          "port": "Modbus TCP port; normally 502",
+          "slave_id": "Modbus unit/slave ID configured on the inverter"
+        }
+      },
+      "reconfigure_battery_solis_nexus": {
+        "title": "Reconfigure battery {battery_num} — Connection (Zonneplan Nexus)",
+        "description": "Enter the inverter's local Modbus TCP connection details. The Zonneplan control dongle must be physically removed; Omnibattery is the only controller.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave ID (1–247)"
+        },
+        "data_description": {
+          "name": "A descriptive name for this battery",
+          "host": "Local IP address of the Solis inverter",
+          "port": "Modbus TCP port; normally 502",
+          "slave_id": "Modbus unit/slave ID configured on the inverter"
+        }
       }
     },
     "error": {
@@ -955,7 +1019,7 @@
       "invalid_unit": "Solar forecast sensor must have 'kWh' or 'Wh' as unit.",
       "solar_production_sensor_not_found": "Solar production sensor does not exist. Verify the sensor is available.",
       "solar_production_invalid_unit": "Solar production sensor must have 'W' or 'kW' as unit.",
-      "solar_production_sensor_circular": "A solar sensor created by OmniBattery cannot be reused as an external solar production input.",
+      "solar_production_sensor_circular": "A solar sensor created by Omnibattery cannot be reused as an external solar production input.",
       "offgrid_sensor_must_differ": "The off-grid power sensor must differ from the normal grid sensor.",
       "offgrid_sensor_not_found": "The off-grid power sensor does not exist or is unavailable.",
       "offgrid_sensor_invalid_unit": "The off-grid power sensor must have 'W' or 'kW' as unit.",
@@ -1395,7 +1459,7 @@
           "td20_export_price": "What you are paid per exported kWh (compensación de excedentes). Leave empty if you have no compensation contract.",
           "td20_workday_entity": "Binary sensor of the Workday integration, set up for Spain with no province.",
           "export_price_sensor": "Sensor providing your export/feed-in prices, in the layout of the export provider you picked.",
-          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to the tax-inclusive export price of solar power: the bonus is €0.02/kWh on top of the tax-excluded price, then +10%. Only applies between sunrise and sunset and only when that price plus €0.02 is positive. Battery export is never valued with the bonus."
+          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to daylight export prices: +10% over the bare market price plus €0.02/kWh fee. Applies between sunrise and sunset to all export (solar and battery) when the price plus €0.02 is positive. Night export receives the bare EPEX price without bonus."
         }
       },
       "dynamic_pricing_config": {
@@ -1423,7 +1487,7 @@
         "data_description": {
           "price_sensor": "Sensor providing electricity prices (e.g., the official Nord Pool current-price sensor, a HACS Nordpool sensor, sensor.esios_pvpc for PVPC, or your CKW sensor for Switzerland)",
           "export_price_sensor": "Sensor providing your export/feed-in prices, in the layout of the export provider you picked.",
-          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to the tax-inclusive export price of solar power: the bonus is €0.02/kWh on top of the tax-excluded price, then +10%. Only applies between sunrise and sunset and only when that price plus €0.02 is positive. Battery export is never valued with the bonus."
+          "zonneplan_export_bonus_enabled": "Adds the Zonneplan sun bonus to daylight export prices: +10% over the bare market price plus €0.02/kWh fee. Applies between sunrise and sunset to all export (solar and battery) when the price plus €0.02 is positive. Night export receives the bare EPEX price without bonus."
         }
       },
       "realtime_price_config": {
@@ -1659,6 +1723,22 @@
           "max_discharge_power": "Safe discharge ceiling for this installation — there is no hardware-reported value to check this against, so enter it deliberately"
         }
       },
+      "battery_connection_alphaess": {
+        "title": "Configure battery {battery_num} — Connection (AlphaESS)",
+        "description": "Modify connection details for AlphaESS SMILE / Zinvolt battery {battery_num}. Only one Modbus client can connect at a time.",
+        "data": {
+          "name": "Name",
+          "host": "IP Address",
+          "port": "Modbus Port",
+          "slave_id": "Modbus Slave ID"
+        },
+        "data_description": {
+          "name": "Descriptive name to identify this battery",
+          "host": "IP address of the AlphaESS unit on your local network",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave/unit id (default 85)"
+        }
+      },
       "battery_connection_anker": {
         "title": "Configure battery {battery_num} — Connection (Anker)",
         "description": "Modify connection details for Anker SOLIX Solarbank Max / Max AC / 4 E5000 Pro battery {battery_num}. Enable Modbus TCP under Third-Party Control in the Anker app first. Only one Modbus client can connect at a time.",
@@ -1673,6 +1753,38 @@
           "host": "IP address shown in the Anker app under Third-Party Control",
           "port": "Modbus TCP port (default 502)",
           "slave_id": "Modbus slave/unit id (default 1)"
+        }
+      },
+      "battery_connection_solis_nexus": {
+        "title": "Configure battery {battery_num} — Connection (Zonneplan Nexus)",
+        "description": "Enter the inverter's local Modbus TCP connection details. The Zonneplan control dongle must be physically removed; Omnibattery is the only controller.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave ID (1–247)"
+        },
+        "data_description": {
+          "name": "A descriptive name for this battery",
+          "host": "Local IP address of the Solis inverter",
+          "port": "Modbus TCP port; normally 502",
+          "slave_id": "Modbus unit/slave ID configured on the inverter"
+        }
+      },
+      "reconfigure_battery_solis_nexus": {
+        "title": "Reconfigure battery {battery_num} — Connection (Zonneplan Nexus)",
+        "description": "Enter the inverter's local Modbus TCP connection details. The Zonneplan control dongle must be physically removed; Omnibattery is the only controller.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "Modbus TCP port (default 502)",
+          "slave_id": "Modbus slave ID (1–247)"
+        },
+        "data_description": {
+          "name": "A descriptive name for this battery",
+          "host": "Local IP address of the Solis inverter",
+          "port": "Modbus TCP port; normally 502",
+          "slave_id": "Modbus unit/slave ID configured on the inverter"
         }
       }
     },
@@ -1696,7 +1808,7 @@
       "invalid_unit": "Solar forecast sensor must have 'kWh' or 'Wh' as unit.",
       "solar_production_sensor_not_found": "Solar production sensor does not exist. Verify the sensor is available.",
       "solar_production_invalid_unit": "Solar production sensor must have 'W' or 'kW' as unit.",
-      "solar_production_sensor_circular": "A solar sensor created by OmniBattery cannot be reused as an external solar production input.",
+      "solar_production_sensor_circular": "A solar sensor created by Omnibattery cannot be reused as an external solar production input.",
       "offgrid_sensor_must_differ": "The off-grid power sensor must differ from the normal grid sensor.",
       "offgrid_sensor_not_found": "The off-grid power sensor does not exist or is unavailable.",
       "offgrid_sensor_invalid_unit": "The off-grid power sensor must have 'W' or 'kW' as unit.",
@@ -1936,6 +2048,63 @@
       }
     },
     "sensor": {
+      "max_cell_voltage_pack_id": {
+        "name": "Max Cell Voltage Pack"
+      },
+      "min_cell_voltage_pack_id": {
+        "name": "Min Cell Voltage Pack"
+      },
+      "max_cell_temperature_pack_id": {
+        "name": "Max Cell Temperature Pack"
+      },
+      "min_cell_temperature_pack_id": {
+        "name": "Min Cell Temperature Pack"
+      },
+      "bms_max_charge_current": {
+        "name": "BMS Max Charge Current"
+      },
+      "bms_max_discharge_current": {
+        "name": "BMS Max Discharge Current"
+      },
+      "charge_cutoff_voltage": {
+        "name": "Charge Cutoff Voltage"
+      },
+      "discharge_cutoff_voltage": {
+        "name": "Discharge Cutoff Voltage"
+      },
+      "grid_current": {
+        "name": "Grid Current"
+      },
+      "inverter_efficiency": {
+        "name": "Inverter Efficiency"
+      },
+      "dispatch_power": {
+        "name": "Dispatch Power"
+      },
+      "dispatch_soc": {
+        "name": "Dispatch SOC Target"
+      },
+      "dispatch_mode": {
+        "name": "Dispatch Mode"
+      },
+      "dispatch_duration": {
+        "name": "Dispatch Duration"
+      },
+      "clock_drift": {
+        "name": "Clock Drift"
+      },
+      "battery_current": {
+        "name": "Battery Current"
+      },
+      "battery_module_count": {
+        "name": "Battery Module Count"
+      },
+      "bms_warning_code": {
+        "name": "BMS Warning Code"
+      },
+      "bms_fault_code": {
+        "name": "BMS Fault Code"
+      },
       "excluded_device_status": {
         "name": "{device} – Status",
         "state": {
@@ -2797,9 +2966,30 @@
       },
       "input_limit": {
         "name": "Input Limit"
+      },
+      "battery_current": {
+        "name": "Battery Current"
+      },
+      "battery_voltage_bms": {
+        "name": "Battery Voltage (BMS)"
+      },
+      "battery_current_bms": {
+        "name": "Battery Current (BMS)"
+      },
+      "battery_charge_limit_bms": {
+        "name": "Maximum Charge Current (BMS)"
+      },
+      "battery_discharge_limit_bms": {
+        "name": "Maximum Discharge Current (BMS)"
+      },
+      "active_power": {
+        "name": "Active AC Power"
       }
     },
     "binary_sensor": {
+      "dispatch_active": {
+        "name": "Dispatch Active"
+      },
       "indevolt_meter_connected": {
         "name": "Indevolt Meter Connected"
       },

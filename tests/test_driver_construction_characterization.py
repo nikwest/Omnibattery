@@ -43,6 +43,7 @@ from custom_components.omnibattery.const import (
     DEFAULT_VERSION,
     normalize_battery_phase,
 )
+from custom_components.omnibattery.drivers.alphaess import AlphaEssModbusDriver
 from custom_components.omnibattery.drivers.anker import AnkerModbusDriver
 from custom_components.omnibattery.drivers.esphome import EsphomeEntityDriver
 from custom_components.omnibattery.drivers.hoymiles import HoymilesMqttDriver
@@ -140,11 +141,13 @@ HUAWEI = _config("huawei", slave_id=3, huawei_battery_device_id="dev123",
                  max_charge_power=5000, max_discharge_power=5000)
 HOYMILES = _config("hoymiles", host="device-id-1", port=0, hoymiles_model="MS-A2")
 VICTRON = _config("victron", victron_vebus_unit_id=227, victron_system_unit_id=100)
+ALPHAESS = _config("alphaess", slave_id=85)
 
 BRAND_CONFIGS = {
     "marstek": MARSTEK, "zendure": ZENDURE, "esphome": ESPHOME, "anker": ANKER,
     "sessy": SESSY, "indevolt": INDEVOLT, "huawei": HUAWEI, "hoymiles": HOYMILES,
     "victron": VICTRON,
+    "alphaess": ALPHAESS,
 }
 
 
@@ -210,6 +213,20 @@ EXPECTED = {
             "configured_max_charge_power": 2000, "configured_max_discharge_power": 2000,
         },
         {"manufacturer": "Anker", "model": "Solarbank Max AC"},
+    ),
+    "alphaess": (
+        AlphaEssModbusDriver,
+        {"_host": "192.0.2.10", "_port": 502, "_slave_id": 85},
+        {
+            "battery_version": None, "dc_pv_connected": False,
+            "full_charge_voltage_taper_enabled": False,
+            "needs_software_power_cap": False, "needs_software_max_charge": True,
+            "needs_software_max_discharge": True, "needs_software_manual_control": True,
+            # Static envelope; the user's limit and the live BMS limits apply below it.
+            "device_max_charge_power": 5000, "device_max_discharge_power": 5000,
+            "configured_max_charge_power": 2000, "configured_max_discharge_power": 2000,
+        },
+        {"manufacturer": "AlphaESS", "model": "SMILE"},
     ),
     "sessy": (
         SessyLocalDriver,
