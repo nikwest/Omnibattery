@@ -111,8 +111,8 @@ const I18N = {
     active: "Active", inactive: "Inactive",
     ctlEmpty: "No controls. If this battery has disabled ones, enable them on the device (Settings → disabled entities).",
     ctlAdvanced: "Advanced settings",
-    ctlArrange: "Arrange", ctlArrangeHint: "Drag cards to reorder · controls are locked",
-    ctlCols: "Columns", ctlRows: "Rows", ctlAuto: "Auto",
+    ctlArrange: "Arrange", ctlArrangeHint: "Drag a card to move it · drag its corner to resize · controls are locked",
+    ctlResize: "Drag to resize · double-click for the default size",
     ctlHide: "Hide card", ctlShow: "Show card", ctlHidden: "Hidden cards",
     ctlLock: "Lock controls", ctlUnlock: "Unlock controls",
     sysEmptyTitle: "No controls available",
@@ -204,8 +204,8 @@ const I18N = {
     active: "Activa", inactive: "Inactiva",
     ctlEmpty: "Sin controles. Si esta batería tiene alguno deshabilitado, actívalo en el dispositivo (Ajustes → entidades deshabilitadas).",
     ctlAdvanced: "Ajustes avanzados",
-    ctlArrange: "Reordenar", ctlArrangeHint: "Arrastra las tarjetas para reordenar · controles bloqueados",
-    ctlCols: "Columnas", ctlRows: "Filas", ctlAuto: "Auto",
+    ctlArrange: "Reordenar", ctlArrangeHint: "Arrastra una tarjeta para moverla · arrastra su esquina para cambiar el tamaño · controles bloqueados",
+    ctlResize: "Arrastra para cambiar el tamaño · doble clic para el tamaño por defecto",
     ctlHide: "Ocultar tarjeta", ctlShow: "Mostrar tarjeta", ctlHidden: "Tarjetas ocultas",
     ctlLock: "Bloquear controles", ctlUnlock: "Desbloquear controles",
     sysEmptyTitle: "Sin controles disponibles",
@@ -244,6 +244,8 @@ const I18N = {
   ca: {
     subtitle: "Tauler de control", statusSurplusHold: "Estat de retenció d'excedent per preu", statusDischargeReserve: "Estat de reserva de descàrrega", statusPredischarge: "Estat de predescàrrega intel·ligent", statusPredictive: "Estat de la càrrega predictiva", statusWeekly: "Estat de la càrrega setmanal completa", typeExcluded: "exclòs", typeAdditional: "addicional", statusTempLimit: "Estat del límit de càrrega per temperatura",
     ctlLock: "Bloqueja els controls", ctlUnlock: "Desbloqueja els controls",
+    ctlArrangeHint: "Arrossega una targeta per moure-la · arrossega'n la cantonada per canviar-ne la mida · controls bloquejats",
+    ctlResize: "Arrossega per canviar la mida · doble clic per a la mida per defecte",
     live: "En directe",
     evCharger: "Carregador VE",
     flowToggle: "Canviar diagrama",
@@ -333,6 +335,8 @@ const I18N = {
   de: {
     subtitle: "Bedienfeld", statusSurplusHold: "Status Preisbremse Solarüberschuss", statusDischargeReserve: "Status Entladereserve", statusPredischarge: "Status intelligente Vorentladung", statusPredictive: "Status prädiktives Laden", statusWeekly: "Status wöchentliche Vollladung", typeExcluded: "ausgeschlossen", typeAdditional: "zusätzlich", statusTempLimit: "Status temperaturbasierte Ladebegrenzung",
     ctlLock: "Steuerelemente sperren", ctlUnlock: "Steuerelemente entsperren",
+    ctlArrangeHint: "Karte ziehen, um sie zu verschieben · Ecke ziehen, um die Größe zu ändern · Steuerelemente gesperrt",
+    ctlResize: "Ziehen, um die Größe zu ändern · Doppelklick für die Standardgröße",
     live: "Live",
     evCharger: "E-Auto-Lader",
     flowToggle: "Diagramm wechseln",
@@ -422,6 +426,8 @@ const I18N = {
   fr: {
     subtitle: "Panneau de contrôle", statusSurplusHold: "État de la retenue de surplus", statusDischargeReserve: "État de la réserve de décharge", statusPredischarge: "État de la pré-décharge intelligente", statusPredictive: "État de la charge prédictive", statusWeekly: "État de la charge complète hebdomadaire", typeExcluded: "exclu", typeAdditional: "supplémentaire", statusTempLimit: "État de la limite de charge par température",
     ctlLock: "Verrouiller les commandes", ctlUnlock: "Déverrouiller les commandes",
+    ctlArrangeHint: "Faites glisser une carte pour la déplacer · faites glisser son coin pour la redimensionner · commandes verrouillées",
+    ctlResize: "Faites glisser pour redimensionner · double-clic pour la taille par défaut",
     live: "En direct",
     evCharger: "Chargeur VE",
     flowToggle: "Changer de diagramme",
@@ -511,6 +517,8 @@ const I18N = {
   nl: {
     subtitle: "Bedieningspaneel", statusSurplusHold: "Status prijsrem zonne-overschot", statusDischargeReserve: "Status ontlaadreserve", statusPredischarge: "Status slim voorontladen", statusPredictive: "Status voorspellend laden", statusWeekly: "Status wekelijkse volledige lading", typeExcluded: "uitgesloten", typeAdditional: "extra", statusTempLimit: "Status temperatuurbegrenzing laden",
     ctlLock: "Bediening vergrendelen", ctlUnlock: "Bediening ontgrendelen",
+    ctlArrangeHint: "Sleep een kaart om hem te verplaatsen · sleep de hoek om het formaat te wijzigen · bediening vergrendeld",
+    ctlResize: "Sleep om het formaat te wijzigen · dubbelklik voor de standaardgrootte",
     live: "Live",
     evCharger: "EV-lader",
     flowToggle: "Diagram wisselen",
@@ -1358,6 +1366,18 @@ const DEFAULT_SYS_ORDER = (() => {
   return out;
 })();
 
+// Control canvas grid (see _gridBox). A column step and a row step each include
+// the gap between cards. Default card: 4 columns (662 px), so four sit side by
+// side on a 4K screen at 125 % (3072 px) with HA's sidebar open (16 columns).
+// Rows of 40 px: a card with one switch is 3 rows; rounding a card up to whole
+// rows leaves at most ~37 px spare at its foot.
+const CTL_COL = 170;
+const CTL_ROW = 40;
+const CTL_GAP = 18; // = --gap
+const CTL_CARD_COLS = 4;
+const CTL_MIN_COLS = 2;
+const CTL_MIN_ROWS = 3;
+
 // Control-tab help text, sourced verbatim from the options-flow data_description
 // (strings.json / translations). Keyed by section tk or entity translation_key.
 // Shown as a hover title + tap popover. English is the fallback (see _help).
@@ -1448,7 +1468,7 @@ const SYS_HELP = {
     delay_safety_margin_min: "Hours before sunset by which charging must be complete. Higher values unlock charging earlier. Default: 1 h.",
     charge_delay_balance_deadband_kwh: "Tolerance on the energy-balance check. The delay only unlocks when usable battery + solar forecast falls short of expected consumption by more than this. Higher values hold the delay longer on balanced days; 0 = unlock on any shortfall. Default: 0.5 kWh.",
     delay_soc_setpoint_enabled: "When on, the battery first charges to the delay target SOC before the solar charge delay holds off further charging. Default: off.",
-    delay_soc_setpoint: "The SOC the battery must reach before the solar delay kicks in. Minimum is 12 % — the Venus battery minimum discharge SOC. Default: 50 %.",
+    delay_soc_setpoint: "The SOC the battery must reach before the solar delay kicks in. Minimum: 5 points above the highest minimum SOC set on your batteries. Default: 50 %.",
     capacity_protection_soc_threshold: "When average battery SOC drops below this value, the battery stops covering ordinary consumption and only covers the load above the Maximum grid import. Default: 30 %.",
     secTempLimit: "When enabled, charge power is reduced when a battery gets hot: full power at or below the temperature limit, ramping down to the minimum over the band, and back up as it cools.",
     temp_charge_limit_c: "Charging runs at full power at or below this temperature; above it the derate begins. Default: 40 °C.",
@@ -1549,7 +1569,7 @@ const SYS_HELP = {
     delay_safety_margin_min: "Horas antes de la puesta de sol en las que se garantiza que la carga habrá terminado. Valores más altos desbloquean la carga antes. Por defecto: 1 h.",
     charge_delay_balance_deadband_kwh: "Tolerancia en el cálculo de balance energético. El retardo solo se desbloquea cuando batería utilizable + previsión solar queda por debajo del consumo esperado en más de este valor. Valores más altos mantienen el retardo más tiempo en días equilibrados; 0 = desbloquear ante cualquier déficit. Por defecto: 0,5 kWh.",
     delay_soc_setpoint_enabled: "Al activarlo, la batería carga primero hasta el SOC objetivo antes de que el retraso de carga solar detenga la carga. Por defecto: desactivado.",
-    delay_soc_setpoint: "SOC mínimo que debe alcanzar la batería antes de que el retraso solar entre en funcionamiento. El valor mínimo es el 12 % (SOC mínimo de descarga de las baterías Venus). Por defecto: 50 %.",
+    delay_soc_setpoint: "SOC mínimo que debe alcanzar la batería antes de que el retraso solar entre en funcionamiento. Mínimo: 5 puntos por encima del SOC mínimo más alto configurado en tus baterías. Por defecto: 50 %.",
     capacity_protection_soc_threshold: "Cuando el SOC medio de las baterías baje de este valor, la batería dejará de cubrir el consumo normal y solo cubrirá la carga por encima del máximo de importación de red. Por defecto: 30 %.",
     secTempLimit: "Cuando está activado, la potencia de carga se reduce cuando una batería se calienta: plena potencia al límite de temperatura o por debajo, bajando hasta el mínimo a lo largo de la banda y subiendo de nuevo al enfriarse.",
     temp_charge_limit_c: "La carga funciona a plena potencia a esta temperatura o por debajo; por encima empieza la reducción. Por defecto: 40 °C.",
@@ -1650,7 +1670,7 @@ const SYS_HELP = {
     delay_safety_margin_min: "Hores abans de la posta de sol en què es garanteix que la càrrega haurà acabat. Valors més alts desbloquegen la càrrega abans. Per defecte: 1 h.",
     charge_delay_balance_deadband_kwh: "Tolerància en el càlcul de balanç energètic. El retard només es desbloqueja quan bateria utilitzable + previsió solar queda per sota del consum esperat en més d'aquest valor. Valors més alts mantenen el retard més temps en dies equilibrats; 0 = desbloquejar davant de qualsevol dèficit. Per defecte: 0,5 kWh.",
     delay_soc_setpoint_enabled: "En activar-lo, la bateria carrega primer fins al SOC objectiu abans que el retard de càrrega solar aturi la càrrega. Per defecte: desactivat.",
-    delay_soc_setpoint: "SOC mínim que ha d'assolir la bateria abans que el retard solar entri en funcionament. El valor mínim és el 12 % (SOC mínim de descàrrega de les bateries Venus). Per defecte: 50 %.",
+    delay_soc_setpoint: "SOC mínim que ha d'assolir la bateria abans que el retard solar entri en funcionament. Mínim: 5 punts per sobre del SOC mínim més alt configurat a les teves bateries. Per defecte: 50 %.",
     capacity_protection_soc_threshold: "Quan el SOC mitjà de les bateries baixi d'aquest valor, la bateria deixarà de cobrir el consum normal i només cobrirà la càrrega per sobre del màxim d'importació de xarxa. Per defecte: 30 %.",
     secTempLimit: "Quan està activat, la potència de càrrega es redueix quan una bateria s'escalfa: plena potència al límit de temperatura o per sota, baixant fins al mínim al llarg de la banda i pujant de nou en refredar-se.",
     temp_charge_limit_c: "La càrrega funciona a plena potència a aquesta temperatura o per sota; per sobre comença la reducció. Per defecte: 40 °C.",
@@ -1751,7 +1771,7 @@ const SYS_HELP = {
     delay_safety_margin_min: "Stunden vor Sonnenuntergang, bis zu denen das Laden abgeschlossen sein muss. Höhere Werte schalten das Laden früher frei. Standard: 1 h.",
     charge_delay_balance_deadband_kwh: "Toleranz bei der Energiebilanzprüfung. Die Verzögerung wird nur aufgehoben, wenn nutzbare Batterie + Solarprognose den erwarteten Verbrauch um mehr als diesen Wert unterschreiten. Höhere Werte halten die Verzögerung an ausgeglichenen Tagen länger; 0 = bei jedem Defizit freischalten. Standard: 0,5 kWh.",
     delay_soc_setpoint_enabled: "Wenn aktiv, lädt die Batterie zuerst bis zum Ziel-SOC, bevor die Solarverzögerung weiteres Laden zurückhält. Standard: aus.",
-    delay_soc_setpoint: "Der SOC, den die Batterie erreichen muss, bevor die Solarverzögerung greift. Minimum ist 12 % — der minimale Entlade-SOC der Venus-Batterie. Standard: 50 %.",
+    delay_soc_setpoint: "Der SOC, den die Batterie erreichen muss, bevor die Solarverzögerung greift. Minimum: 5 Punkte über dem höchsten Mindest-SOC, der an deinen Batterien eingestellt ist. Standard: 50 %.",
     capacity_protection_soc_threshold: "Wenn der durchschnittliche Batterie-SOC unter diesen Wert fällt, deckt die Batterie den normalen Verbrauch nicht mehr und nur die Last über dem maximalen Netzbezug. Standard: 30 %.",
     secTempLimit: "Wenn aktiviert, wird die Ladeleistung reduziert, wenn eine Batterie heiß wird: volle Leistung an oder unter der Temperaturgrenze, absinkend bis zum Minimum über den Bereich und wieder ansteigend beim Abkühlen.",
     temp_charge_limit_c: "Die Ladung läuft mit voller Leistung an oder unter dieser Temperatur; darüber beginnt die Drosselung. Standard: 40 °C.",
@@ -1852,7 +1872,7 @@ const SYS_HELP = {
     delay_safety_margin_min: "Heures avant le coucher du soleil auxquelles la charge doit être terminée. Des valeurs plus élevées débloquent la charge plus tôt. Par défaut : 1 h.",
     charge_delay_balance_deadband_kwh: "Tolérance sur le calcul du bilan énergétique. Le délai ne se débloque que lorsque batterie utilisable + prévision solaire est inférieure à la consommation attendue de plus que cette valeur. Des valeurs plus élevées maintiennent le délai plus longtemps les jours équilibrés ; 0 = débloquer au moindre déficit. Par défaut : 0,5 kWh.",
     delay_soc_setpoint_enabled: "Si activé, la batterie charge d'abord jusqu'au SOC cible avant que le délai de charge solaire ne retienne la charge. Par défaut : désactivé.",
-    delay_soc_setpoint: "Le SOC que la batterie doit atteindre avant que le délai solaire ne s'active. Le minimum est 12 % — le SOC de décharge minimal de la batterie Venus. Par défaut : 50 %.",
+    delay_soc_setpoint: "Le SOC que la batterie doit atteindre avant que le délai solaire ne s'active. Minimum : 5 points au-dessus du SOC minimal le plus élevé réglé sur vos batteries. Par défaut : 50 %.",
     capacity_protection_soc_threshold: "Lorsque le SOC moyen des batteries descend en dessous de cette valeur, la batterie ne couvre plus la consommation ordinaire et ne couvre que la charge au-dessus de l'import réseau maximal. Par défaut : 30 %.",
     secTempLimit: "Lorsque activé, la puissance de charge est réduite quand une batterie chauffe : pleine puissance à la limite de température ou en dessous, diminuant jusqu'au minimum sur la plage, puis remontant au refroidissement.",
     temp_charge_limit_c: "La charge fonctionne à pleine puissance à cette température ou en dessous ; au-dessus, la réduction commence. Par défaut : 40 °C.",
@@ -1953,7 +1973,7 @@ const SYS_HELP = {
     delay_safety_margin_min: "Uren voor zonsondergang waarop het laden voltooid moet zijn. Hogere waarden ontgrendelen het laden eerder. Standaard: 1 h.",
     charge_delay_balance_deadband_kwh: "Tolerantie op de energiebalanscontrole. De vertraging wordt alleen opgeheven wanneer bruikbare batterij + zonneprognose meer dan deze waarde onder het verwachte verbruik blijft. Hogere waarden houden de vertraging langer vast op evenwichtige dagen; 0 = ontgrendel bij elk tekort. Standaard: 0,5 kWh.",
     delay_soc_setpoint_enabled: "Indien aan, laadt de batterij eerst tot de doel-SOC voordat de zonnevertraging verder laden tegenhoudt. Standaard: uit.",
-    delay_soc_setpoint: "De SOC die de batterij moet bereiken voordat de zonnevertraging ingaat. Minimum is 12 % — de minimale ontlaad-SOC van de Venus-batterij. Standaard: 50 %.",
+    delay_soc_setpoint: "De SOC die de batterij moet bereiken voordat de zonnevertraging ingaat. Minimum: 5 punten boven de hoogste minimale SOC die op je batterijen is ingesteld. Standaard: 50 %.",
     capacity_protection_soc_threshold: "Wanneer de gemiddelde batterij-SOC onder deze waarde daalt, dekt de batterij het gewone verbruik niet meer en alleen de belasting boven de maximale netafname. Standaard: 30 %.",
     secTempLimit: "Indien ingeschakeld wordt het laadvermogen verlaagd als een batterij warm wordt: vol vermogen op of onder de temperatuurlimiet, aflopend tot het minimum over de band en weer oplopend bij afkoelen.",
     temp_charge_limit_c: "Laden gebeurt op vol vermogen op of onder deze temperatuur; daarboven begint de terugregeling. Standaard: 40 °C.",
@@ -3531,11 +3551,22 @@ class MarstekVenusPanel extends HTMLElement {
     // progress is still adding up, so it keeps its colours.
     if (status !== "current") {
       const flows = status === "forecast"
-        ? [snapshot.solarToBattery, snapshot.gridToBattery, snapshot.batteryToHome]
+        ? [snapshot.solarToBattery, snapshot.gridToBattery, snapshot.plannedDischargeFromBattery]
         : [snapshot.actualChargeToBattery, snapshot.actualChargeToBattery, snapshot.actualDischargeFromBattery];
       flows.forEach((array, position) => {
         const kwh = this._dailyOperationValueAt(array, index);
-        if (kwh != null && kwh < DAILY_OPERATION_ACTION_MIN_KWH) mask &= ~(1 << position);
+        if (kwh == null || kwh >= DAILY_OPERATION_ACTION_MIN_KWH) return;
+        // Forecast noise inside a stretch of the same planned action keeps its
+        // colour: sun and house in balance is not the battery stopping.
+        const bit = 1 << position;
+        const bounded = (step) => {
+          for (let i = index + step; ((this._dailyOperationMaskAt(snapshot.plannedMask, i) || 0) & bit) !== 0; i += step) {
+            const near = this._dailyOperationValueAt(array, i);
+            if (near == null || near >= DAILY_OPERATION_ACTION_MIN_KWH) return true;
+          }
+          return false;
+        };
+        if (!(status === "forecast" && bounded(-1) && bounded(1))) mask &= ~bit;
       });
     }
     if (snapshot.isSkipped[index]) mask = 0;
@@ -7003,6 +7034,8 @@ class MarstekVenusPanel extends HTMLElement {
 
   _renderControl() {
     this._ctlStore = {};
+    if (this._ctlRO) this._ctlRO.disconnect(); // the previous canvas is gone
+    this._ctlCanvas = null;
     const { wrap, sig } = this._renderSysSections(SYS_SECTIONS, this._ctlStore, {
       icon: "mdi:tune-variant",
       title: this._t("sysEmptyTitle"),
@@ -7011,7 +7044,7 @@ class MarstekVenusPanel extends HTMLElement {
     this._ctlSig = sig;
     // Only offer drag-to-arrange when there are real cards (not the empty state).
     if (!wrap.querySelector(".card")) return wrap;
-    // Hidden cards move to their own stack BEFORE layout so the grid/matrix only
+    // Hidden cards move to their own stack BEFORE layout so the canvas only
     // places the visible ones. Each card gets its eye toggle (arrange mode only).
     const hiddenSet = new Set(this._loadCtlHidden());
     const hiddenStack = document.createElement("div");
@@ -7021,11 +7054,7 @@ class MarstekVenusPanel extends HTMLElement {
       this._addHideBtn(card, isHidden);
       if (isHidden) hiddenStack.appendChild(card);
     }
-    // Layout: a fixed column+row count switches to a manual C×R matrix (drag any
-    // card into any cell, empty cells included); otherwise a responsive flow grid
-    // (fixed-or-auto columns, drag reorders the sequence).
-    if (this._isMatrixMode()) this._layoutMatrix(wrap);
-    else this._applyCtlGrid(wrap);
+    this._initCanvas(wrap);
     const root = document.createElement("div");
     root.className = "ctl-root";
     this._ctlRoot = root; // _applyArrangeMode toggles .arranging here too
@@ -7061,12 +7090,8 @@ class MarstekVenusPanel extends HTMLElement {
     card.querySelector(".card-head").appendChild(btn);
   }
 
-  /** Manual matrix is active only when BOTH a column and a row count are pinned;
-   *  a single axis (or Auto) stays on the responsive flow grid. */
-  _isMatrixMode() { return this._loadCtlCols() >= 1 && this._loadCtlRows() >= 1; }
-
-  /** Rebuild the whole Control view in place (used when a stepper changes, since
-   *  switching flow↔matrix or track counts restructures the DOM, not just CSS). */
+  /** Rebuild the whole Control view in place (used when a card is hidden or
+   *  shown, which moves it between the canvas and the hidden stack). */
   _rebuildControl() {
     if (this._view !== "control" || !this._main) return;
     this._main.innerHTML = "";
@@ -7082,63 +7107,17 @@ class MarstekVenusPanel extends HTMLElement {
     const hint = document.createElement("span");
     hint.className = "ctl-hint";
     bar.appendChild(hint);
-    const tools = document.createElement("div");
-    tools.className = "ctl-tools";
-    tools.append(
-      this._buildStepper(this._t("ctlCols"), () => this._loadCtlCols(), (n) => this._saveCtlCols(n), 5, 3),
-      this._buildStepper(this._t("ctlRows"), () => this._loadCtlRows(), (n) => this._saveCtlRows(n), 8, 4),
-    );
-    bar.appendChild(tools);
     bar.appendChild(this._buildLockBtn());
     const btn = document.createElement("button");
     btn.className = "ctl-arrange-btn";
     btn.innerHTML = `<ha-icon icon="mdi:drag-variant"></ha-icon><span>${this._t("ctlArrange")}</span>`;
     btn.addEventListener("click", () => {
       this._arrangeMode = !this._arrangeMode;
-      this._applyArrangeMode(stack, btn, hint, tools);
+      this._applyArrangeMode(stack, btn, hint);
     });
     bar.appendChild(btn);
-    this._applyArrangeMode(stack, btn, hint, tools); // restore sticky state on rebuild
+    this._applyArrangeMode(stack, btn, hint); // restore sticky state on rebuild
     return bar;
-  }
-
-  /** A small `[label − N +]` stepper. `load`/`save` read & persist the value
-   *  (0 = Auto). From Auto, the first increment jumps to `autoStart`; decrement
-   *  past 1 returns to Auto; `max` clamps the top. Each change rebuilds the
-   *  Control view. Used for both the column- and row-count controls. */
-  _buildStepper(label, load, save, max, autoStart) {
-    const box = document.createElement("div");
-    box.className = "ctl-cols";
-    const lbl = document.createElement("span");
-    lbl.className = "ctl-cols-lbl";
-    lbl.textContent = label;
-    const dec = document.createElement("button");
-    dec.type = "button";
-    dec.innerHTML = `<ha-icon icon="mdi:minus"></ha-icon>`;
-    const val = document.createElement("span");
-    val.className = "ctl-cols-val";
-    const inc = document.createElement("button");
-    inc.type = "button";
-    inc.innerHTML = `<ha-icon icon="mdi:plus"></ha-icon>`;
-    const refresh = () => {
-      const n = load();
-      val.textContent = n >= 1 ? String(n) : this._t("ctlAuto");
-    };
-    dec.addEventListener("click", () => {
-      const n = load();
-      save(n >= 1 ? n - 1 : 0); // 1 → 0 returns to Auto
-      refresh();
-      this._rebuildControl();
-    });
-    inc.addEventListener("click", () => {
-      const n = load();
-      save(Math.min((n || (autoStart - 1)) + 1, max)); // from Auto → autoStart
-      refresh();
-      this._rebuildControl();
-    });
-    box.append(lbl, dec, val, inc);
-    refresh();
-    return box;
   }
 
   /** Padlock next to Arrange: while ON, sliders/switches/buttons/selects ignore pointer input so
@@ -7161,13 +7140,12 @@ class MarstekVenusPanel extends HTMLElement {
     return btn;
   }
 
-  _applyArrangeMode(stack, btn, hint, tools) {
+  _applyArrangeMode(stack, btn, hint) {
     const on = !!this._arrangeMode;
     stack.classList.toggle("arranging", on);
     if (this._ctlRoot) this._ctlRoot.classList.toggle("arranging", on);
     btn.classList.toggle("active", on);
     hint.textContent = on ? this._t("ctlArrangeHint") : "";
-    if (tools) tools.style.display = on ? "" : "none";
     for (const card of stack.querySelectorAll(".card")) card.draggable = on;
   }
   _patchControl() {
@@ -7251,7 +7229,7 @@ class MarstekVenusPanel extends HTMLElement {
       return { wrap, sig };
     }
     // Build one card per live section, keyed by tk. Each card is an independent
-    // box in the responsive grid (flattened layout) so it can be drag-reordered.
+    // box on the canvas (see _initCanvas) so it can be moved and resized.
     const cardByTk = {};
     for (const { sec, rows } of sections) {
       const { card, head } = this._card(this._t(sec.tk), sec.icon || "mdi:cog-outline");
@@ -7381,7 +7359,6 @@ class MarstekVenusPanel extends HTMLElement {
         if (warn) card.appendChild(warn);
       }
       card.appendChild(grid);
-      this._makeCardDraggable(card, wrap);
       cardByTk[sec.tk] = card;
     }
     // Place cards in the user's saved order (drag-and-drop persists it), seeded
@@ -7413,121 +7390,275 @@ class MarstekVenusPanel extends HTMLElement {
     return el;
   }
 
-  // --- Control-tab column count (fixed-width override, persisted per browser) --
-  _ctlColsKey() { return "omnibattery:control-columns"; }
-  /** Saved column count, or 0 = Auto (responsive auto-fit default). */
-  _loadCtlCols() {
-    const n = parseInt(localStorage.getItem(this._ctlColsKey()), 10);
-    return Number.isFinite(n) && n >= 1 && n <= 5 ? n : 0;
-  }
-  _saveCtlCols(n) {
+  // --- Control-tab canvas (cards on a grid of columns and rows; per browser) --
+  _ctlGeoKey() { return "omnibattery:control-grid"; }
+  /** Saved place and size per card: { [tk]: { c, w, h } } in columns and rows.
+   *  No `w` = the default 4 columns, no `h` = as many rows as its controls need,
+   *  no `c` = the default column whose cards end highest. The vertical place is
+   *  never saved: it follows from the order (control-order) and the heights.
+   *  A layout saved in px by the first canvas version is converted once. */
+  _loadCtlGeo() {
     try {
-      if (n >= 1) localStorage.setItem(this._ctlColsKey(), String(n));
-      else localStorage.removeItem(this._ctlColsKey());
-    } catch { /* private mode */ }
-  }
-  _ctlRowsKey() { return "omnibattery:control-rows"; }
-  /** Saved cards-per-column count, or 0 = Auto (row-major flow, no row cap). */
-  _loadCtlRows() {
-    const n = parseInt(localStorage.getItem(this._ctlRowsKey()), 10);
-    return Number.isFinite(n) && n >= 1 && n <= 8 ? n : 0;
-  }
-  _saveCtlRows(n) {
-    try {
-      if (n >= 1) localStorage.setItem(this._ctlRowsKey(), String(n));
-      else localStorage.removeItem(this._ctlRowsKey());
-    } catch { /* private mode */ }
-  }
-  /** Flow grid: pin a fixed column count (minmax(340px, 1fr) keeps cards usable
-   *  yet stretching) or, when Auto, fall back to the CSS auto-fit default. Cards
-   *  stay a single drag-reorderable sequence. (Row count only matters in matrix
-   *  mode — see _layoutMatrix.) */
-  _applyCtlGrid(stack) {
-    const c = this._loadCtlCols();
-    stack.style.gridTemplateColumns = c >= 1 ? `repeat(${c}, minmax(340px, 1fr))` : "";
-  }
-
-  // --- Control-tab manual matrix (drag cards into explicit C×R cells) ----------
-  _ctlCellsKey() { return "omnibattery:control-cells"; }
-  /** Saved card→cell map: { [tk]: { c, r } }. */
-  _loadCells() {
-    try {
-      const v = JSON.parse(localStorage.getItem(this._ctlCellsKey()));
-      return v && typeof v === "object" ? v : {};
+      const v = JSON.parse(localStorage.getItem(this._ctlGeoKey()));
+      if (v && typeof v === "object") return v;
+      const px = JSON.parse(localStorage.getItem("omnibattery:control-cards"));
+      if (!px || typeof px !== "object") return {};
+      const geo = {};
+      for (const [tk, g] of Object.entries(px)) {
+        geo[tk] = {};
+        if (Number.isFinite(g.x)) geo[tk].c = Math.round(g.x / CTL_COL);
+        if (Number.isFinite(g.w)) geo[tk].w = Math.round((g.w + CTL_GAP) / CTL_COL);
+        if (Number.isFinite(g.h)) geo[tk].h = Math.round((g.h + CTL_GAP) / CTL_ROW);
+      }
+      localStorage.setItem(this._ctlGeoKey(), JSON.stringify(geo));
+      localStorage.removeItem("omnibattery:control-cards");
+      return geo;
     } catch { return {}; }
   }
-  /** Persist the current cell occupancy by reading each cell's card back. */
-  _saveCells(stack) {
-    const map = {};
-    for (const cell of stack.querySelectorAll(".ctl-cell")) {
-      const card = cell.firstElementChild;
-      if (card && card.dataset.tk) map[card.dataset.tk] = { c: +cell.dataset.c, r: +cell.dataset.r };
-    }
-    try { localStorage.setItem(this._ctlCellsKey(), JSON.stringify(map)); } catch { /* private mode */ }
+  _saveCtlGeo() {
+    try { localStorage.setItem(this._ctlGeoKey(), JSON.stringify(this._ctlGeo)); } catch { /* private mode */ }
   }
 
-  /** Lay the cards out as a manual C×R matrix: build C·R empty cell drop-zones,
-   *  place each card in its saved cell, then fill any unplaced/overflow cards into
-   *  the first free cells. Rows grow past the requested count if needed so no card
-   *  is ever lost. Empty cells stay as valid drop targets while arranging. */
-  _layoutMatrix(stack) {
-    const C = this._loadCtlCols();
-    const cards = [...stack.querySelectorAll(".card")];
-    const R = Math.max(this._loadCtlRows(), Math.ceil(cards.length / C));
-    const saved = this._loadCells();
-    for (const card of cards) card.remove();
-    stack.classList.add("matrix");
-    stack.style.gridTemplateColumns = `repeat(${C}, minmax(340px, 1fr))`;
-    stack.style.gridTemplateRows = `repeat(${R}, min-content)`;
-    const cells = [];
-    for (let r = 0; r < R; r++) {
-      for (let c = 0; c < C; c++) {
-        const cell = document.createElement("div");
-        cell.className = "ctl-cell";
-        cell.dataset.c = c;
-        cell.dataset.r = r;
-        this._wireCell(cell, stack);
-        stack.appendChild(cell);
-        cells.push(cell);
+  /** A card's box in px on a panel `width` px wide, from its saved place and
+   *  size `g` (see _loadCtlGeo) and the height its controls need. Sizes are
+   *  whole columns and rows. A saved height is kept even when the controls need
+   *  more (they scroll) or less. A panel narrower than one default card shows
+   *  every card full width in one column (`folded`). */
+  _gridBox(g, naturalH, width) {
+    const int = (v, min) => (Number.isInteger(v) && v >= min ? v : null);
+    const fixed = int(g.h, CTL_MIN_ROWS);
+    const rows = fixed || Math.max(CTL_MIN_ROWS, Math.ceil((naturalH + CTL_GAP) / CTL_ROW));
+    const box = { h: rows * CTL_ROW - CTL_GAP, rows, fixed: !!fixed };
+    const cols = Math.floor((width + CTL_GAP) / CTL_COL);
+    if (cols < CTL_CARD_COLS) return { ...box, x: 0, w: width, folded: true };
+    const w = Math.min(int(g.w, CTL_MIN_COLS) || CTL_CARD_COLS, cols);
+    const c = int(g.c, 0);
+    return { ...box, x: c == null ? null : Math.min(c, cols - w) * CTL_COL, w: w * CTL_COL - CTL_GAP, folded: false };
+  }
+
+  /** Place cards in order. Each item is { x, w, h } in px (x null = no saved
+   *  place). A card is clamped into `width`, then falls until it rests on a
+   *  card it overlaps horizontally (or on the top edge), so cards never overlap
+   *  and no vertical gap is left. Cards closer than the gap count as
+   *  overlapping, so they stack instead of touching. A card without a place
+   *  takes the default column whose cards end highest. Returns [{ x, y, w, h }]. */
+  _packCanvas(items, width) {
+    const placed = [];
+    const step = CTL_CARD_COLS * CTL_COL;
+    const cols = Math.max(1, Math.floor((width + CTL_GAP) / step));
+    const floor = (x, w) => placed.reduce((y, p) =>
+      (x < p.x + p.w + CTL_GAP && p.x < x + w + CTL_GAP ? Math.max(y, p.y + p.h + CTL_GAP) : y), 0);
+    for (const it of items) {
+      const w = Math.min(it.w, width);
+      let x = it.x == null ? null : Math.max(0, Math.min(it.x, width - w));
+      if (x == null) {
+        let best = Infinity;
+        for (let c = 0; c < cols && (c === 0 || c * step + w <= width); c++) {
+          const y = floor(c * step, w);
+          if (y < best) { best = y; x = c * step; }
+        }
       }
+      placed.push({ x, y: floor(x, w), w, h: it.h });
     }
-    // Place cards honoring saved positions first; collect the rest as leftovers.
-    const leftover = [];
-    for (const card of cards) {
-      const pos = saved[card.dataset.tk];
-      const cell = pos && pos.c < C && pos.r < R ? cells[pos.r * C + pos.c] : null;
-      if (cell && !cell.firstElementChild) cell.appendChild(card);
-      else leftover.push(card);
-    }
-    let idx = 0;
-    for (const card of leftover) {
-      while (idx < cells.length && cells[idx].firstElementChild) idx++;
-      if (idx < cells.length) cells[idx].appendChild(card);
-    }
+    return placed;
   }
 
-  /** Wire a matrix cell as a drop target: dropping a dragged card moves it here,
-   *  swapping with any current occupant back into the card's old cell. */
-  _wireCell(cell, stack) {
-    cell.addEventListener("dragover", (e) => {
-      if (!this._arrangeMode || !this._dragEl) return;
+  /** Height the card needs to show all its controls, whatever height it has. */
+  _cardNaturalH(card) {
+    const grid = card.querySelector(".bat-ctl-grid");
+    const pad = parseFloat(getComputedStyle(card).paddingBottom) || 0;
+    return grid.offsetTop + grid.scrollHeight + pad + card.offsetHeight - card.clientHeight;
+  }
+
+  /** Turn the card stack into the canvas: _layoutCanvas places the cards, and
+   *  re-runs whenever the panel width or a card's controls change (a feature
+   *  switch shows its sliders, Advanced, a new device). */
+  _initCanvas(cv) {
+    cv.classList.add("ctl-canvas");
+    this._ctlCanvas = cv;
+    this._ctlGeo = this._loadCtlGeo();
+    this._ctlPos = new Map();
+    this._ctlDrag = null;
+    // Observers run before paint, so the cards never show piled at the top-left.
+    // .main for the width (its height is fixed); each card's controls for the
+    // height they need (the card itself has a set height, so it can't tell).
+    this._ctlRO = new ResizeObserver(() => this._layoutCanvas());
+    if (this._main) this._ctlRO.observe(this._main);
+    for (const card of cv.querySelectorAll(":scope > .card")) {
+      this._ctlRO.observe(card.querySelector(".bat-ctl-grid"));
+      this._wireCanvasCard(card);
+    }
+    cv.addEventListener("dragover", (e) => {
+      const d = this._ctlDrag;
+      if (!d) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
-      cell.classList.add("drop-target");
+      const r = cv.getBoundingClientRect();
+      d.c = Math.max(0, Math.round((e.clientX - r.left - d.dx) / CTL_COL));
+      d.x = d.c * CTL_COL;
+      d.y = e.clientY - r.top - d.dy;
+      this._layoutCanvas();
     });
-    cell.addEventListener("dragleave", () => cell.classList.remove("drop-target"));
-    cell.addEventListener("drop", (e) => {
-      if (!this._arrangeMode || !this._dragEl) return;
+    cv.addEventListener("drop", (e) => e.preventDefault());
+  }
+
+  /** Size and place every visible card: width and height from _gridBox,
+   *  position from _packCanvas in DOM order (= the saved order). While a card
+   *  is dragged it takes the slot under the pointer: it goes before the first
+   *  card that sits lower (or level and further right), and is drawn there,
+   *  dimmed, as the drop preview. */
+  _layoutCanvas() {
+    const cv = this._ctlCanvas;
+    const width = cv && cv.isConnected ? cv.clientWidth : 0;
+    if (!width) return; // view left, or not attached yet
+    const d = this._ctlDrag;
+    const geo = (c) => {
+      const g = this._ctlGeo[c.dataset.tk] || {};
+      return d && c === d.card ? { ...g, c: d.c } : g;
+    };
+    let cards = [...cv.children].filter((c) => c.classList.contains("card"));
+    // widths first: the height the controls need depends on them
+    for (const c of cards) c.style.width = `${this._gridBox(geo(c), 0, width).w}px`;
+    const natural = new Map(cards.map((c) => [c, this._cardNaturalH(c)]));
+    // space between the title and the controls, and under the controls when
+    // the card is exactly as tall as they need (its bottom padding)
+    const room = new Map(cards.map((c) => {
+      const head = c.querySelector(".card-head");
+      const above = c.querySelector(".bat-ctl-grid").offsetTop - head.offsetTop - head.offsetHeight;
+      return [c, { above, below: parseFloat(getComputedStyle(c).paddingBottom) || 0 }];
+    }));
+    const boxes = new Map(cards.map((c) => [c, this._gridBox(geo(c), natural.get(c), width)]));
+    for (const [c, b] of boxes) {
+      c.style.height = `${b.h}px`;
+      c.classList.toggle("fixed-h", b.fixed);
+      // Controls that fit sit centred under the title: as much space above
+      // them as below, whether the card was made taller or only rounded up to
+      // whole rows. A transform, so it moves nothing that _cardNaturalH and
+      // `room` measure. Controls that scroll stay at the top.
+      const spare = b.h - natural.get(c);
+      const { above, below } = room.get(c);
+      c.querySelector(".bat-ctl-grid").style.translate =
+        spare >= 0 ? `0 ${Math.floor((spare + below - above) / 2)}px` : "";
+    }
+    if (d) {
+      const pos = (c) => this._ctlPos.get(c) || { x: 0, y: Infinity };
+      const before = (a, b) => a.y - b.y || a.x - b.x;
+      const others = cards.filter((c) => c !== d.card).sort((a, b) => before(pos(a), pos(b)));
+      const at = others.findIndex((c) => before(pos(c), d) > 0);
+      others.splice(at < 0 ? others.length : at, 0, d.card);
+      cards = d.order = others;
+    }
+    const placed = this._packCanvas(cards.map((c) => boxes.get(c)), width);
+    this._ctlPos = new Map(cards.map((c, i) => [c, placed[i]]));
+    cards.forEach((c, i) => {
+      c.style.left = `${placed[i].x}px`;
+      c.style.top = `${placed[i].y}px`;
+    });
+    cv.style.height = `${Math.max(0, ...placed.map((p) => p.y + p.h))}px`;
+  }
+
+  /** Pin every card's current column before a drag or resize, so a card with
+   *  no saved place doesn't hop to another column mid-gesture. Not while the
+   *  panel shows one column: that would pin every card to column 0. */
+  _pinCanvasCols() {
+    if (this._gridBox({}, 0, this._ctlCanvas.clientWidth).folded) return;
+    for (const [c, p] of this._ctlPos) {
+      const g = (this._ctlGeo[c.dataset.tk] ||= {});
+      if (!Number.isInteger(g.c)) g.c = Math.round(p.x / CTL_COL);
+    }
+  }
+
+  /** Move (drag the card) and resize (drag the corner grip) for one canvas
+   *  card, both only in arrange mode, in whole columns and rows. Saved when the
+   *  gesture ends. */
+  _wireCanvasCard(card) {
+    const folded = () => this._gridBox({}, 0, this._ctlCanvas.clientWidth).folded;
+    card.addEventListener("dragstart", (e) => {
+      if (!this._arrangeMode) { e.preventDefault(); return; }
+      this._pinCanvasCols();
+      const r = card.getBoundingClientRect();
+      const p = this._ctlPos.get(card) || { x: 0, y: 0 };
+      this._ctlDrag = { card, dx: e.clientX - r.left, dy: e.clientY - r.top,
+        c: Math.round(p.x / CTL_COL), x: p.x, y: p.y };
+      card.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      try { e.dataTransfer.setData("text/plain", card.dataset.tk || ""); } catch { /* old browsers */ }
+    });
+    card.addEventListener("dragend", () => {
+      const d = this._ctlDrag;
+      this._ctlDrag = null;
+      card.classList.remove("dragging");
+      if (!d || d.card !== card) return; // the view was rebuilt mid-drag
+      if (!folded()) (this._ctlGeo[card.dataset.tk] ||= {}).c = Math.round(this._ctlPos.get(card).x / CTL_COL);
+      // DOM order = packing order (and keyboard order), saved as control-order
+      if (d.order) for (const c of d.order) this._ctlCanvas.appendChild(c);
+      this._saveCtlOrder(this._ctlCanvas);
+      this._saveCtlGeo();
+      this._layoutCanvas();
+    });
+    const grip = document.createElement("div");
+    grip.className = "ctl-resize";
+    grip.title = this._t("ctlResize");
+    grip.innerHTML = `<ha-icon icon="mdi:resize-bottom-right"></ha-icon>`;
+    grip.addEventListener("pointerdown", (e) => {
+      if (!this._arrangeMode || e.button !== 0) return;
       e.preventDefault();
-      cell.classList.remove("drop-target");
-      const dragged = this._dragEl;
-      const occupant = cell.firstElementChild;
-      if (occupant === dragged) return;
-      const from = dragged.parentElement;
-      if (occupant) from.appendChild(occupant); // swap into the vacated cell
-      cell.appendChild(dragged);
-      this._saveCells(stack);
+      card.draggable = false; // a grip drag resizes; it must not move the card
+      grip.setPointerCapture(e.pointerId);
+      this._pinCanvasCols();
+      const g = (this._ctlGeo[card.dataset.tk] ||= {});
+      const sx = e.clientX;
+      const sy = e.clientY;
+      const sw = card.offsetWidth;
+      const startH = g.h;
+      const startRows = Math.round((card.offsetHeight + CTL_GAP) / CTL_ROW);
+      // the size in columns × height steps, shown while resizing; the height
+      // counts from the shortest card (1), one per row above it
+      const size = document.createElement("span");
+      size.className = "ctl-size";
+      const show = () => {
+        size.textContent = `${Math.round((card.offsetWidth + CTL_GAP) / CTL_COL)} × ` +
+          `${Math.round((card.offsetHeight + CTL_GAP) / CTL_ROW) - CTL_MIN_ROWS + 1}`;
+      };
+      card.appendChild(size);
+      show();
+      const move = (ev) => {
+        const width = this._ctlCanvas.clientWidth;
+        if (!folded()) {
+          const free = Math.floor((width + CTL_GAP) / CTL_COL) - Math.round(this._ctlPos.get(card).x / CTL_COL);
+          const cols = Math.round((sw + ev.clientX - sx + CTL_GAP) / CTL_COL);
+          g.w = Math.max(CTL_MIN_COLS, Math.min(cols, free));
+        }
+        // The height changes only once the pointer has moved a whole row:
+        // narrowing a card must not pin its height (its controls may then
+        // stack and need more). Asking for exactly what the controls need
+        // stores nothing, so the card keeps following them.
+        const dRows = Math.round((ev.clientY - sy) / CTL_ROW);
+        if (!dRows) g.h = startH;
+        else {
+          card.style.width = `${this._gridBox(g, 0, width).w}px`;
+          const need = this._gridBox({ ...g, h: undefined }, this._cardNaturalH(card), width).rows;
+          const rows = Math.max(CTL_MIN_ROWS, startRows + dRows);
+          g.h = rows === need ? undefined : rows;
+        }
+        this._layoutCanvas();
+        show();
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("lostpointercapture", () => {
+        grip.removeEventListener("pointermove", move);
+        size.remove();
+        card.draggable = !!this._arrangeMode;
+        this._saveCtlGeo();
+      }, { once: true });
     });
+    grip.addEventListener("dblclick", () => {
+      const g = this._ctlGeo[card.dataset.tk];
+      if (g) { delete g.w; delete g.h; }
+      this._saveCtlGeo();
+      this._layoutCanvas();
+    });
+    card.appendChild(grip);
   }
 
   // --- Control-tab card reordering (drag-and-drop, persisted per browser) -----
@@ -7593,36 +7724,6 @@ class MarstekVenusPanel extends HTMLElement {
     });
     head.appendChild(btn);
   }
-  /** Wire HTML5 drag events on a card. Active only while arrange mode is ON
-   *  (card.draggable is toggled by _applyArrangeMode). In flow mode it reorders
-   *  the DOM sequence live; in matrix mode the cell drop-zones own placement so
-   *  the sequence handlers stand down (dragstart/dragend stay shared). */
-  _makeCardDraggable(card, stack) {
-    card.addEventListener("dragstart", (e) => {
-      if (!this._arrangeMode) { e.preventDefault(); return; }
-      this._dragEl = card;
-      card.classList.add("dragging");
-      e.dataTransfer.effectAllowed = "move";
-      try { e.dataTransfer.setData("text/plain", card.dataset.tk || ""); } catch { /* IE */ }
-    });
-    card.addEventListener("dragend", () => {
-      card.classList.remove("dragging");
-      this._dragEl = null;
-      if (!this._isMatrixMode()) this._saveCtlOrder(stack);
-    });
-    card.addEventListener("dragover", (e) => {
-      if (this._isMatrixMode()) return; // cells handle placement
-      if (card.parentElement !== stack) return; // card lives in the hidden stack
-      if (!this._arrangeMode || !this._dragEl || this._dragEl === card) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      const r = card.getBoundingClientRect();
-      const before = e.clientX < r.left + r.width / 2;
-      stack.insertBefore(this._dragEl, before ? card : card.nextSibling);
-    });
-    card.addEventListener("drop", (e) => e.preventDefault());
-  }
-
   /** Patch all widgets in a system view; rebuild it if the available set changed. */
   _patchSysView(defs, storeKey, sigKey, view, renderFn) {
     const store = this[storeKey];
@@ -8663,10 +8764,9 @@ class MarstekVenusPanel extends HTMLElement {
       @media (max-width: 480px) { .bat-grid { grid-template-columns: 1fr; } }
 
       /* ===== Control tab ===== */
-      /* Flattened layout: every feature card is an independent box in a single
-         responsive grid (tracks size themselves via auto-fit, so columns
-         appear/collapse with width; dense backfills empty trailing cells). Cards
-         can be drag-reordered in arrange mode; order persists in localStorage. */
+      /* Canvas: every feature card is an independent box with its own width and
+         height, placed by _layoutCanvas (each card falls until it rests on the
+         one above it). Moved and resized in arrange mode; saved in localStorage. */
       .ctl-root { display: flex; flex-direction: column; gap: var(--gap); }
       /* sticky so the padlock stays reachable while scrolling: lock → scroll → unlock → adjust. */
       .ctl-bar { display: flex; align-items: center; gap: 10px;
@@ -8686,15 +8786,6 @@ class MarstekVenusPanel extends HTMLElement {
       .ctl-arrange-btn:hover { color: var(--ink); }
       .ctl-arrange-btn.active { color: var(--accent); border-color: var(--accent); }
       .ctl-root.sliders-locked :is(.ctl-num input[type="range"], .ctl-val-edit, .ctl-btn, .ctl-toggle, .ctl-select) { pointer-events: none; opacity: 0.5; }
-      /* column/row steppers (arrange mode only): pin a fixed grid shape */
-      .ctl-tools { display: inline-flex; align-items: center; gap: 16px; }
-      .ctl-cols { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-mid); font-size: 13px; }
-      .ctl-cols-lbl { color: var(--ink-dim); }
-      .ctl-cols button { display: inline-flex; align-items: center; justify-content: center;
-        width: 26px; height: 26px; border: 1px solid var(--line); border-radius: var(--radius-sm);
-        background: var(--bg-1); color: var(--ink-mid); cursor: pointer; --mdc-icon-size: 16px; }
-      .ctl-cols button:hover { color: var(--ink); }
-      .ctl-cols-val { min-width: 2.5ch; text-align: center; font-variant-numeric: tabular-nums; }
       .sys-stack { display: grid; gap: var(--gap); align-items: start;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
         grid-auto-flow: row dense; }
@@ -8712,16 +8803,28 @@ class MarstekVenusPanel extends HTMLElement {
       .sys-stack.arranging .card:active { cursor: grabbing; }
       .sys-stack.arranging .card .bat-ctl-grid { pointer-events: none; }
       .sys-stack .card.dragging { opacity: 0.4; }
-      /* manual matrix: cards sit inside fixed cells that are themselves drop
-         targets. min-width:0 (the > .card rule above can't reach them now) keeps
-         the inner slider grid from collapsing; empty cells show as dashed slots
-         while arranging so it's clear where a card can be dropped. */
-      .ctl-cell { min-width: 0; display: flex; }
-      .ctl-cell > .card { width: 100%; min-width: 0; }
-      .sys-stack.matrix.arranging .ctl-cell:empty { min-height: 64px;
-        border: 1px dashed var(--line); border-radius: var(--radius-sm); }
-      .ctl-cell.drop-target { outline: 2px solid var(--accent); outline-offset: -2px;
-        border-radius: var(--radius-sm); }
+      /* the canvas: _layoutCanvas sets each card's width, height, left and top,
+         and the canvas height. A card given a height shorter than its controls
+         scrolls them under its header. While a card is dragged, the dimmed card
+         itself shows where it will land and the others make room. */
+      .sys-stack.ctl-canvas { display: block; position: relative; }
+      .ctl-canvas > .card { position: absolute; display: flex; flex-direction: column;
+        transition: left 0.18s ease, top 0.18s ease; }
+      /* every card's controls reserve the scrollbar's room, so they wrap the
+         same whether they scroll or not (and the height they need doesn't
+         change when they start to); only a card with a set height shrinks them */
+      .ctl-canvas > .card > .bat-ctl-grid { flex-shrink: 0; overflow-x: hidden; overflow-y: auto;
+        scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+      .ctl-canvas > .card.fixed-h > .bat-ctl-grid { flex-shrink: 1; min-height: 0; }
+      .ctl-size { position: absolute; right: 36px; bottom: 8px; padding: 2px 8px; border-radius: 999px;
+        background: var(--bg-2); border: 1px solid var(--accent-line); color: var(--ink);
+        font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+      .ctl-resize { display: none; position: absolute; right: 6px; bottom: 6px; width: 24px; height: 24px;
+        place-items: center; color: var(--ink-dim); cursor: nwse-resize; touch-action: none;
+        --mdc-icon-size: 18px; }
+      .ctl-resize:hover { color: var(--accent); }
+      .ctl-root.arranging .ctl-canvas .ctl-resize { display: grid; }
+      @media (prefers-reduced-motion: reduce) { .ctl-canvas > .card { transition: none; } }
       /* hide/show eye toggle: only shown while arranging */
       .ctl-hide-btn { display: none; margin-left: auto; padding: 0; border: 0; background: none;
         cursor: pointer; color: var(--ink-dim); place-items: center; --mdc-icon-size: 16px; }
@@ -8759,15 +8862,15 @@ class MarstekVenusPanel extends HTMLElement {
       .sys-grp-title { grid-column: 1 / -1; color: var(--ink); font-size: 13px; font-weight: 600; }
       .sys-grid .ctl-k-lead { color: var(--ink); font-weight: 600; }
       .sys-grid .ctl-k { white-space: normal; overflow-wrap: anywhere; }
-      /* Auto-fit can legitimately make a card ~300px wide. At that point a
-         label/value pair leaves too little room for a usable range input. Stack
-         each pair inside the card instead; container queries keep this correct
-         for viewport, sidebar and user-pinned layouts alike. */
+      /* A narrow card (2 columns on the Control canvas) leaves too little room
+         beside a label for a usable slider, list or value: those take the full
+         line under their label. A switch is small and stays beside it, where it
+         sits in a wider card (after the longest label), but its column never
+         shrinks below the switch. Container queries keep this correct for
+         viewport, sidebar and card size alike. */
       @container sys-control-card (max-width: 380px) {
-        .sys-grid { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
-        .sys-grid > .ctl-k:not(:first-child) { margin-top: 8px; }
-        .sys-grid > .ctl-toggle { margin-bottom: 4px; }
-        .sys-grid > .ctl-btn { grid-column: 1; }
+        .sys-grid { grid-template-columns: minmax(0, max-content) auto; }
+        .sys-grid > :is(.ctl-num, .ctl-select, .ctl-sensor) { grid-column: 1 / -1; margin-top: -6px; }
       }
       /* label with a tap/hover detail popover (e.g. time-slot details) */
       .ctl-k-info { cursor: pointer; }
