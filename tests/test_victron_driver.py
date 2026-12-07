@@ -22,6 +22,7 @@ from custom_components.omnibattery.drivers.victron import (
     _ESS_MODE_STALE_S,
     _HARDWARE_WATCHDOG_S,
     _HUB4_MODE_EXTERNAL_CONTROL,
+    _IDLE_DELIVERED_NOISE_W,
     _IDLE_LOCK_DELAY_S,
     _SETPOINT_REFRESH_INTERVAL_S,
 )
@@ -1368,6 +1369,58 @@ async def test_ac_delivered_power_is_cleared_while_vebus_is_invalid():
     data = await driver.read_telemetry(["ac_delivered_power"])
 
     assert data == {"ac_delivered_power": None}
+
+
+def _locked_idle(driver):
+    """Commanded 0 W long enough, both flags confirmed on the Multi."""
+    driver._target_w = 0
+    driver._zero_since = time.monotonic() - _IDLE_LOCK_DELAY_S - 1
+    driver._disable_flags = (1, 1)
+
+
+async def _delivered(driver, ac_in_word):
+    driver._gx._client.async_read_holding_block = _vebus_reads(
+        _ac_out_block(0, ac_in_word=ac_in_word)
+    )
+    return (await driver.read_telemetry(["ac_delivered_power"]))["ac_delivered_power"]
+
+
+@pytest.mark.parametrize("ac_in_raw", [1, 2, 3, encode_i16(-1), encode_i16(-3)])
+async def test_ac_delivered_power_reads_zero_while_locked_idle(ac_in_raw):
+    """10-30 W either way under the lock is the GX regulating AC-in in 10 W
+    steps, not the battery: it must not mark the timeline or the charge and
+    discharge totals."""
+    driver = _driver(_fake_client())
+    _locked_idle(driver)
+
+    assert await _delivered(driver, ac_in_raw) == 0
+
+
+async def test_a_real_flow_under_the_lock_is_still_reported():
+    driver = _driver(_fake_client())
+    _locked_idle(driver)
+
+    assert await _delivered(driver, 4) == 40
+    assert await _delivered(driver, encode_i16(-4)) == -40
+    assert _IDLE_DELIVERED_NOISE_W < 40
+
+
+@pytest.mark.parametrize("state", ["commanding", "just_zero", "flags_clear", "flags_unknown"])
+async def test_small_readings_pass_unchanged_without_the_lock(state):
+    """The controller steers on this value: outside a confirmed lock even 10 W
+    is passed on as read."""
+    driver = _driver(_fake_client())
+    _locked_idle(driver)
+    if state == "commanding":
+        driver._target_w = 20
+    elif state == "just_zero":
+        driver._zero_since = time.monotonic()
+    elif state == "flags_clear":
+        driver._disable_flags = (0, 0)
+    else:
+        driver._disable_flags = None
+
+    assert await _delivered(driver, 2) == 20
 
 
 async def test_a_failed_vebus_read_leaves_ac_delivered_power_alone():

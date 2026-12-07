@@ -82,6 +82,15 @@ _MIN_ACTUATOR_LATENCY_S = 2.0     # reasoned floor; not a measurement
 # using this battery; a battery in use passes through zero for seconds at a
 # time, one that was handed off stays there.
 _IDLE_LOCK_DELAY_S = 30.0
+# While the idle lock holds, AC Delivered Power within this band reads 0 W.
+# AC-in and AC-out come in 10 W steps, and the GX keeps nudging AC-in around
+# its target, so a locked Multi reads +-10..30 W that no battery energy is
+# behind. Counted as battery power, that marked whole quarters of the daily
+# timeline as charging or discharging (one sample over 10 W is enough) and
+# called the Multi's own standby draw a grid charge. Whatever the Multi
+# draws for itself then stays in the house load, where it belongs. Outside
+# the lock the reading is passed on unchanged: the controller steers on it.
+_IDLE_DELIVERED_NOISE_W = 30
 
 # How long a value may go without a fresh read before it stops being trusted
 # (see VictronEssDriver._refusal). Each is ~5x its own polling cadence: wide
@@ -413,9 +422,16 @@ class VictronEssDriver(BatteryDriver):
                 # so a stale value would keep steering it.
                 ac_in = values[gx.VEBUS_AC_IN_L1_POWER] if trusted else None
                 ac_out = values[gx.VEBUS_AC_OUT_L1_POWER] if trusted else None
-                snapshot[DELIVERED_AC_POWER_KEY] = (
+                delivered = (
                     int(ac_in - ac_out) if ac_in is not None and ac_out is not None else None
                 )
+                if (
+                    delivered is not None
+                    and abs(delivered) <= _IDLE_DELIVERED_NOISE_W
+                    and self._idle_lock_holds()
+                ):
+                    delivered = 0
+                snapshot[DELIVERED_AC_POWER_KEY] = delivered
             if trusted and values[gx.VEBUS_AC_OUT_L1_POWER] is not None:
                 load = int(values[gx.VEBUS_AC_OUT_L1_POWER])
                 self._ac_out_load_w = load
@@ -566,6 +582,12 @@ class VictronEssDriver(BatteryDriver):
         if self._target_w is None or self._clamp(self._target_w) != 0:
             return False
         return asyncio.get_running_loop().time() - self._zero_since >= _IDLE_LOCK_DELAY_S
+
+    def _idle_lock_holds(self) -> bool:
+        """Whether the battery is locked idle right now: the target is 0 W
+        long enough (see _is_idle) and both flags are known to be set on the
+        Multi, by our write or by the last readback."""
+        return self._is_idle() and self._disable_flags == (1, 1)
 
     async def _sync_disable_flags(self, idle: bool) -> bool:
         """Write DisableCharge/DisableFeedIn: each is set if the user's
