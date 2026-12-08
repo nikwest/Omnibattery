@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Marstek Venus E v3: individual cell voltages** (#1013): Cell 1–16 Voltage entities for pack 1, disabled by default and read only when enabled. Thanks to @herc6.
+
+### Fixed
+
+- **Anker: Round-Trip Efficiency Total is measured at the AC port** (#706): it no longer shows the battery-side counters (Max AC, XE AC) or a fixed 100 % (models with their own solar), and reads unknown until enough energy has been measured. Thanks to @Rene-63.
+- **Lifetime Efficiency no longer reads 100 % from a few watt-hours** (#1020): on batteries with their own solar, a charge or discharge leg counts only after 1 kWh and if it is at most 100 %; until then the other leg stands in. Thanks to @adonix31.
+- **Hoymiles: the Max Charge/Discharge Power entities can raise the limit** (#1017): a battery set up with a lower limit kept charging and discharging at that value after the entities were raised. Thanks to @hbl2bk.
+
 ## [2.0.0] - 2026-12-07
 
 > [!WARNING]
