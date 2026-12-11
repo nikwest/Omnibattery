@@ -24,6 +24,7 @@ Check [whether your exact battery is compatible](compatibility.md) before instal
 | **Indevolt SolidFlex and PowerFlex** | Local HTTP API | [Indevolt setup](configuration/batteries/indevolt.md) |
 | **Marstek Venus** | Modbus TCP, Modbus RTU or a LilyGo RS-485/ESPHome bridge | [Marstek setup](configuration/batteries/marstek.md) |
 | **Sessy Home Battery** | Local HTTP API through the Sessy dongle | [Sessy setup](configuration/batteries/sessy.md) |
+| **Victron Multiplus/Quattro (experimental)** | Modbus TCP through the GX device | [Victron setup](configuration/batteries/victron.md) |
 | **Zendure SolarFlow** | Local HTTP API | [Zendure setup](configuration/batteries/zendure.md) |
 | **Zonneplan Nexus (Solis)** | Modbus TCP through the inverter | [Zonneplan Nexus setup](configuration/batteries/solis-nexus.md) |
 
