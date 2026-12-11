@@ -255,3 +255,43 @@ def test_every_victron_string_exists_in_every_language():
         ):
             for key in keys:
                 assert data["entity"][platform][key]["name"], (path, platform, key)
+
+
+def test_options_flow_ceiling_replaces_a_stale_slider_value_and_device_envelope():
+    """The ceilings are asked in the connection step, outside the limits form,
+    so the shared "the slider's value wins at setup" rule never sees them.
+    Without finalize_limits applying it, a slider value stored earlier
+    (user_max_*) or a device envelope left by a previous brand in this slot
+    (device_max_*) silently overrode the ceiling just entered."""
+    from custom_components.omnibattery.drivers.setup import FlowKind, SetupContext
+    from custom_components.omnibattery.drivers.victron_flow import VICTRON_SETUP
+
+    stored = dict(
+        _STORED,
+        user_max_charge_power=2000, user_max_discharge_power=1500,   # the sliders
+        device_max_charge_power=1200, device_max_discharge_power=800,  # a Zendure, before
+    )
+    merged = dict(stored, max_charge_power=4000, max_discharge_power=3500)
+    ctx = SetupContext(kind=FlowKind.OPTIONS, battery=stored, entry=None, coordinator=None)
+
+    VICTRON_SETUP.finalize_limits(merged, {"battery_capacity_kwh": 4.7}, merged, ctx)
+
+    assert (merged["max_charge_power"], merged["user_max_charge_power"]) == (4000, 4000)
+    assert (merged["max_discharge_power"], merged["user_max_discharge_power"]) == (3500, 3500)
+    assert "device_max_charge_power" not in merged
+    assert "device_max_discharge_power" not in merged
+
+
+def test_setup_flow_adds_no_slider_value_of_its_own():
+    """No stored slider value: none is invented (the shared rule only updates one)."""
+    from custom_components.omnibattery.drivers.setup import FlowKind, SetupContext
+    from custom_components.omnibattery.drivers.victron_flow import VICTRON_SETUP
+
+    data = dict(_STORED)
+    merged = dict(data)
+    ctx = SetupContext(kind=FlowKind.CONFIG, battery=None, entry=None, coordinator=None)
+
+    VICTRON_SETUP.finalize_limits(merged, {"battery_capacity_kwh": 4.7}, data, ctx)
+
+    assert merged["max_charge_power"] == 3000
+    assert "user_max_charge_power" not in merged

@@ -340,7 +340,10 @@ class VictronEssDriver(BatteryDriver):
         # the connection — self._serial simply stays None, same as any driver
         # with no serial to report.
         values = await self._gx.read(gx.SYSTEM, [gx.SYSTEM_SERIAL])
-        if values is not None:
+        # A reconnect while the GX restarts its services reads the placeholder
+        # (None): keep the serial already known rather than lose it for the
+        # rest of the session.
+        if values is not None and values[gx.SYSTEM_SERIAL] is not None:
             self._serial = values[gx.SYSTEM_SERIAL]
         return True
 
@@ -374,9 +377,19 @@ class VictronEssDriver(BatteryDriver):
             values = await self._gx.read(gx.SYSTEM, [
                 gx.SYSTEM_BATTERY_VOLTAGE, gx.SYSTEM_BATTERY_POWER, gx.SYSTEM_BATTERY_SOC,
             ])
-            if values is not None and self._check_service(
+            trusted = values is not None and self._check_service(
                 _SYSTEM_SERVICE, values[gx.SYSTEM_BATTERY_VOLTAGE]
-            ):
+            )
+            if values is not None and not trusted:
+                # Answered, but with nothing to vouch for its figures (e.g. the
+                # battery monitor dropped off the GX): unknown, not missing.
+                # Left out, battery_power read as a frozen control group, and
+                # the coordinator reopened the connection on every poll for as
+                # long as that lasted, its probe included. The SOC stays left
+                # out, so it keeps its last valid value as before.
+                snapshot["battery_voltage"] = None
+                snapshot["battery_power"] = None
+            if trusted:
                 snapshot["battery_voltage"] = values[gx.SYSTEM_BATTERY_VOLTAGE]
                 if values[gx.SYSTEM_BATTERY_POWER] is not None:
                     snapshot["battery_power"] = values[gx.SYSTEM_BATTERY_POWER]
@@ -665,9 +678,18 @@ class VictronEssDriver(BatteryDriver):
 
         # Unlock before a non-zero setpoint, lock before the idle one: either
         # order is safe (the flags only ever restrict), this one is prompt.
-        await self._sync_disable_flags(self._is_idle())
+        flags_ok = await self._sync_disable_flags(self._is_idle())
         ac_in_target = self._ac_in_target(applied)
         if not await self._write_ac_in(ac_in_target):
+            return SetpointResult(
+                ok=False, net_power_w=applied, confirmed=False, failure_reason="write_failed"
+            )
+        if not flags_ok and applied != 0:
+            # The setpoint landed, but flags still set from the idle lock can
+            # keep the Multi from following it: not a success. The next poll
+            # retries the flags (their state is unknown now). At 0 W the
+            # setpoint alone already idles the battery, so a lock that didn't
+            # land yet is no failure.
             return SetpointResult(
                 ok=False, net_power_w=applied, confirmed=False, failure_reason="write_failed"
             )
@@ -755,13 +777,22 @@ class VictronEssDriver(BatteryDriver):
         # Drop the idle lock (the user's own switches stay as set): it would
         # otherwise outlive this integration and keep the battery idle under
         # whatever drives it next.
-        await self._sync_disable_flags(False)
+        released = await self._sync_disable_flags(False)
         _LOGGER.info(
             "Victron driver: standby — no further AcPowerSetpoint writes will be "
             "issued; the Multi returns to passthrough within %.0fs on its own",
             _HARDWARE_WATCHDOG_S,
         )
-        return True
+        if not released:
+            _LOGGER.warning(
+                "Victron driver: standby could not clear the idle lock "
+                "(DisableCharge/DisableFeedIn) — the Multi stays unable to "
+                "charge or discharge until both are cleared on the GX device "
+                "or Omnibattery runs again"
+            )
+        # False when the lock is still on: the caller then reports the
+        # release as unconfirmed instead of done.
+        return released
 
     async def set_charge_cutoff(self, soc_pct: float) -> bool:
         return False

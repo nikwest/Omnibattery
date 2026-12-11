@@ -225,6 +225,16 @@ class _VictronSetup(DriverSetup):
         # ``merged`` is the stored battery with this flow's connection data on top.
         source = merged if ctx.kind is FlowKind.OPTIONS else battery_data
         merged["max_charge_power"], merged["max_discharge_power"] = _power_ceilings(source)
+        for key in ("max_charge_power", "max_discharge_power"):
+            # The shared rule "the slider's value, when it has one, wins at
+            # setup" only runs for ceilings in the limits form, and this
+            # brand's are not there: without it a stored slider value
+            # overrides the ceiling just entered.
+            if f"user_{key}" in merged:
+                merged[f"user_{key}"] = merged[key]
+            # A device envelope stored by an earlier brand in this slot would
+            # override this driver's, which is the ceiling itself.
+            merged.pop(f"device_{key}", None)
         merged[CONF_DC_PV_CONNECTED] = False
         merged[CONF_FULL_CHARGE_VOLTAGE_TAPER_ENABLED] = False
         merged["battery_capacity_kwh"] = round(float(user_input["battery_capacity_kwh"]), 2)

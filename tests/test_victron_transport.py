@@ -304,7 +304,7 @@ async def test_driver_on_a_path_transport_treats_null_as_unknown_not_zero():
     data = await driver.read_telemetry(["battery_soc", "battery_power", "battery_voltage"])
     result = await driver.apply_setpoint(500)
 
-    assert data == {}
+    assert data == {"battery_voltage": None, "battery_power": None}
     assert result.failure_reason == "gx_data_invalid"
     assert not [w for w in transport.writes if gx.VEBUS_AC_POWER_SETPOINT_L1 in w[1]]
 

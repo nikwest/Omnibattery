@@ -236,6 +236,11 @@ async def test_read_telemetry_omits_keys_on_failed_block():
     assert "ess_control_mode" not in data
 
 
+# What an answered but untrusted system read reports: unknown, not missing
+# (a missing battery_power reads as a frozen control group), and no SOC.
+_SYSTEM_UNKNOWN = {"battery_voltage": None, "battery_power": None}
+
+
 def _battery_block_client(blocks):
     """A client whose 840-843 battery block answers ``blocks`` in turn
     (None = failed read); every other register fails."""
@@ -259,12 +264,13 @@ async def test_read_telemetry_drops_the_gx_invalid_value_block():
     """dbus_modbustcp answers an invalid D-Bus value with 0, not an
     exception. Seen on real hardware after the GX's Modbus port refused
     connections: SOC 67% -> 0% -> 67%. A 0 V battery is that placeholder,
-    so voltage, power and SOC are all omitted, never reported as 0."""
+    so nothing is reported as 0: voltage and power read unknown (None), and
+    the SOC is left out so it keeps its last valid value."""
     driver = _driver(client=_battery_block_client([[0, 0, 0, 0]]))
 
     data = await driver.read_telemetry(_BATTERY_KEYS)
 
-    assert data == {}
+    assert data == _SYSTEM_UNKNOWN
 
 
 @pytest.mark.asyncio
@@ -388,7 +394,7 @@ async def test_gate_drops_the_system_placeholder_and_refuses_writes():
     driver = _driver(client=client)
 
     battery[:] = [0, 0, 0, 0]
-    assert await driver.read_telemetry(_BATTERY_KEYS) == {}
+    assert await driver.read_telemetry(_BATTERY_KEYS) == _SYSTEM_UNKNOWN
     result = await driver.apply_setpoint(500)
     assert result.failure_reason == "gx_data_invalid"
 
@@ -1428,3 +1434,85 @@ async def test_a_failed_vebus_read_leaves_ac_delivered_power_alone():
     driver = _driver(client)
 
     assert await driver.read_telemetry(["ac_delivered_power"]) == {}
+
+
+# ----------------------------------------------------------------------
+# review fixes: reconnect probe, flag-write failures, serial on reconnect
+# ----------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_an_untrusted_system_read_still_answers_the_reconnect_probe():
+    """The GX answers, but its battery monitor is gone (0 V). Leaving every
+    battery key out made the coordinator count the critical group as failed
+    and its reconnect probe (read_telemetry(["battery_soc"])) come back empty,
+    so it reopened the connection on every poll for as long as that lasted.
+    Unknown values are an answer; nothing is reported as 0."""
+    driver = _driver(client=_battery_block_client([[0, 0, 0, 0]]))
+
+    probe = await driver.read_telemetry(["battery_soc"])
+
+    assert probe                                   # truthy: the probe passes
+    assert "battery_power" in probe and probe["battery_power"] is None
+    assert "battery_soc" not in probe              # keeps its last valid value
+
+
+@pytest.mark.asyncio
+async def test_a_command_is_not_ok_while_the_idle_lock_failed_to_clear():
+    """The setpoint lands, but DisableCharge/DisableFeedIn are still set from
+    the idle lock: the Multi cannot follow it, so it is no success."""
+    client = _fake_client()
+    driver = _driver(client=client)
+    driver._disable_flags = (1, 1)                 # locked idle
+    client.async_write_registers = AsyncMock(
+        side_effect=lambda unit_id, address, values: address != _REG_VEBUS_DISABLE_CHARGE
+    )
+
+    result = await driver.apply_setpoint(-500)
+
+    assert not result.ok and result.failure_reason == "write_failed"
+    assert driver._disable_flags is None           # unknown: the next poll retries
+
+
+@pytest.mark.asyncio
+async def test_a_zero_command_is_ok_while_the_idle_lock_has_not_landed():
+    """At 0 W the setpoint alone already idles the battery; the lock is retried."""
+    client = _fake_client()
+    driver = _driver(client=client)
+    await driver.apply_setpoint(0, read_back=False)
+    _zero_for_long_enough(driver)
+    client.async_write_registers = AsyncMock(
+        side_effect=lambda unit_id, address, values: address != _REG_VEBUS_DISABLE_CHARGE
+    )
+
+    result = await driver.apply_setpoint(0, read_back=False)
+
+    assert result.ok
+
+
+@pytest.mark.asyncio
+async def test_standby_reports_a_lock_it_could_not_release():
+    client = _fake_client()
+    driver = _driver(client=client)
+    driver._disable_flags = (1, 1)
+    client.async_write_registers = AsyncMock(return_value=False)
+
+    assert await driver.standby() is False
+    assert driver._target_w is None                # stops holding either way
+
+
+@pytest.mark.asyncio
+async def test_a_reconnect_during_a_gx_restart_keeps_the_known_serial():
+    """The GX's placeholder for /Serial decodes to None; it must not wipe the
+    serial read earlier (the per-serial energy backup depends on it)."""
+    serial = [0x4858, 0x3132, 0x3334, 0, 0, 0]
+    client = _fake_client()
+    client.async_read_holding_block = AsyncMock(
+        side_effect=lambda unit_id, start, count: serial if start == _REG_SYSTEM_SERIAL else None
+    )
+    driver = _driver(client=client)
+    await driver.connect()
+
+    serial[:] = [0, 0, 0, 0, 0, 0]
+    await driver.connect()
+
+    assert driver.serial == "HX1234"
