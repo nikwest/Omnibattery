@@ -85,6 +85,10 @@ MAX_CHARGE_HYSTERESIS_PERCENT = 50
 # Keep additional batteries active long enough to avoid pulsing when bursty loads
 # repeatedly cross the split-load threshold. Refreshed while the split condition holds.
 MULTI_BATTERY_SELECTION_HOLD_SECONDS = 120
+# The battery named to discharge last joins only once the request has stayed
+# above its line this long: one PD overshoot is not saturation. Longer than the
+# slowest actuator (v3, 3-4 s), which is how long an overshoot can last.
+MULTI_BATTERY_LAST_JOIN_SECONDS = 10
 
 # Predictive Grid Charging Configuration
 CONF_ENABLE_PREDICTIVE_CHARGING = "enable_predictive_charging"
@@ -103,6 +107,14 @@ CONF_PREDICTIVE_CHARGING_NOTIFICATIONS_ENABLED = "predictive_charging_notificati
 CONF_NOTIFY_PLAN_INFO_ENABLED = "notify_plan_info_enabled"
 CONF_NOTIFY_EXECUTION_ENABLED = "notify_execution_enabled"
 CONF_NOTIFY_MODES_ENABLED = "notify_modes_enabled"
+# Finer switches split from the ones above; a missing key follows the switch
+# it was split from (plan warnings: plan info; slot confirmed: execution;
+# predictive off and weekly charge: modes; EV plan: the charge plan).
+CONF_NOTIFY_PLAN_WARNING_ENABLED = "notify_plan_warning_enabled"
+CONF_NOTIFY_SLOT_CONFIRMED_ENABLED = "notify_slot_confirmed_enabled"
+CONF_NOTIFY_PREDICTIVE_OFF_ENABLED = "notify_predictive_off_enabled"
+CONF_NOTIFY_WEEKLY_CHARGE_ENABLED = "notify_weekly_charge_enabled"
+CONF_NOTIFY_EV_PLAN_ENABLED = "notify_ev_plan_enabled"
 CONF_CHARGING_TIME_SLOT = "charging_time_slot"
 CONF_SOLAR_FORECAST_SENSOR = "solar_forecast_sensor"
 # Explicit post-now forecast.  The old key remains a whole-day ``today`` value
@@ -142,6 +154,7 @@ CONF_MAX_CONTRACTED_POWER = "max_contracted_power"
 CONF_OFFGRID_POWER_SENSOR = "offgrid_power_sensor"
 CONF_OFFGRID_METER_INVERTED = "offgrid_meter_inverted"
 CONF_OFFGRID_MODE_ENABLED = "offgrid_mode_enabled"
+CONF_OFFGRID_GRID_FORMER = "offgrid_grid_former"  # device_key of the battery forming the island
 
 # Optional three-phase current protection.  The main consumption sensor remains
 # the only control input; these current sensors are safety limits for the phase
@@ -618,8 +631,15 @@ EVENING_REEVAL_FALLBACK_HOUR = 16.0     # Fallback trigger hour when T_start was
 # Excluded-device solar claim re-evaluation: an EV session starting or ending
 # moves how much of the remaining forecast the battery may count on.
 EXCLUDED_DEMAND_REEVAL_KWH = 2.0        # Claim change (either direction) that warrants a re-plan
-EXCLUDED_DEMAND_REEVAL_COOLDOWN_MIN = 15  # Minimum minutes between two claim-driven re-evaluations
-EXCLUDED_DEMAND_REEVAL_MAX_PER_DAY = 4  # Cap on claim-driven re-evaluations per day
+
+# Planned-load re-evaluation: an excluded device (evcc) moved, grew or dropped
+# its planned window, so the import the plan reserved is no longer where it is.
+PLANNED_LOAD_REEVAL_KWH = 2.0        # Sum of per-quarter reservation moves that warrants a re-plan
+
+# Both triggers wait after a re-plan, longer with each one in a row. No daily
+# cap: once noise had spent it, a real change went unanswered until midnight.
+REEVAL_BACKOFF_MIN = (15, 30, 60)  # Wait after the 1st, 2nd and later re-plans in a row; a release waits the first
+REEVAL_QUIET_MIN = 60              # Calm time after a wait ends that starts the row over
 
 # Solar forecast re-evaluation: a provider that revises the remaining forecast
 # during the day invalidates the balance the 00:05 plan was built on.
@@ -664,11 +684,18 @@ CONF_NO_PD_MODE_ENABLED = "no_pd_mode_enabled"
 # quantity directly instead of waiting for the meter to deviate. Both opt-in.
 CONF_PRIMARY_BATTERY = "primary_battery"
 DEFAULT_PRIMARY_BATTERY = ""
+# The battery that discharges after all the others. Empty = none.
+CONF_DISCHARGE_LAST_BATTERY = "discharge_last_battery"
+DEFAULT_DISCHARGE_LAST_BATTERY = ""
 CONF_PRIMARY_FEEDFORWARD_ENABLED = "primary_feedforward_enabled"
 DEFAULT_PRIMARY_FEEDFORWARD_ENABLED = False
 # Which battery is filled first. Empty = follow the day's outlook.
 CONF_CHARGE_PRIORITY = "charge_priority"
 DEFAULT_CHARGE_PRIORITY = ""
+# Who charges first, the batteries that take no setpoint or the fleet. One of
+# control/observed_priority.MODES; "none" leaves it to whoever reacts first.
+CONF_OBSERVED_CHARGE_PRIORITY = "observed_charge_priority"
+DEFAULT_OBSERVED_CHARGE_PRIORITY = "none"
 # How far the guards have to want to move the standing command before the
 # deadband/stale shortcuts are skipped to let them. Below this a correction is
 # not worth a write.
@@ -724,6 +751,11 @@ DEFAULT_GRID_FILTER_TAU = 2.0
 # (0 = act on every event, paced only by CONF_PD_MIN_CYCLE_INTERVAL).
 DEFAULT_NO_PD_MODE_ENABLED = False
 DEFAULT_NO_PD_COMMAND_DELAY = 0.0
+# Wait (s) between a sensor event and its control cycle while enabled, metered
+# excluded devices exist (#1048). A template derived from the grid meter updates
+# ~20 ms after it; a cycle run at once would subtract the old excluded power
+# from the new grid value and see a phantom export or import.
+EXCLUDED_DEVICE_SETTLE_S = 0.25
 DEFAULT_TARGET_GRID_POWER = 0
 DEFAULT_ENABLE_SYSTEM_POWER_LIMITS = False
 DEFAULT_SYSTEM_MAX_CHARGE_POWER = 0       # 0 = disabled
@@ -1045,6 +1077,7 @@ PRICE_INTEGRATION_PVPC = "pvpc"
 PRICE_INTEGRATION_CKW = "ckw"
 PRICE_INTEGRATION_EPEX = "epex"
 PRICE_INTEGRATION_ENTSOE = "entsoe"
+PRICE_INTEGRATION_ENERPRICE = "enerprice"
 PRICE_INTEGRATION_ENERGYZERO = "energyzero"
 PRICE_INTEGRATION_TIBBER = "tibber"
 PRICE_INTEGRATION_ZONNEPLAN = "zonneplan"
@@ -1061,6 +1094,11 @@ CONF_TD20_PRICE_LLANO = "td20_price_llano"
 CONF_TD20_PRICE_VALLE = "td20_price_valle"
 CONF_TD20_EXPORT_PRICE = "td20_export_price"
 CONF_TD20_WORKDAY_ENTITY = "td20_workday_entity"
+# Fixed tariff by time bands: typed by hand like the 2.0TD, hours included.
+# Its surplus price and Workday entity live in the two 2.0TD keys above.
+PRICE_INTEGRATION_FIXED_TARIFF = "fixed_tariff"
+CONF_FIXED_TARIFF_BANDS = "fixed_tariff_bands"
+CONF_FIXED_TARIFF_BASE_PRICE = "fixed_tariff_base_price"
 
 # Tibber and the official Nord Pool integration are service-based rather than
 # forecast-attribute based. How stale either cache may get before a refresh.

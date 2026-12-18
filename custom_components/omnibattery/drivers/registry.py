@@ -13,6 +13,7 @@ from .alphaess import AlphaEssModbusDriver
 from .anker import AnkerModbusDriver
 from .apsystems_ezhi import ApsystemsEzhiDriver
 from .base import BatteryDriver, DriverTraits
+from .dyness import DynessModbusDriver
 from .esphome import EsphomeEntityDriver
 from .generic_ha import GenericHaEntityDriver
 from .hoymiles import HoymilesMqttDriver
@@ -40,6 +41,7 @@ DRIVERS: dict[str, type[BatteryDriver]] = {
     "apsystems_ezhi": ApsystemsEzhiDriver,
     "alphaess": AlphaEssModbusDriver,
     "solis_nexus": SolisNexusDriver,
+    "dyness": DynessModbusDriver,
 }
 DEFAULT_BRAND = "marstek"
 

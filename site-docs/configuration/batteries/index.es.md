@@ -9,6 +9,7 @@ Elige la vía que coincida con tu batería y con cómo está conectada a Home As
 | AlphaESS SMILE o Zinvolt Base | Modbus TCP, un cliente cada vez | **AlphaESS SMILE / Zinvolt** | [AlphaESS SMILE / Zinvolt](alphaess.md) |
 | Anker SOLIX Solarbank Max AC, 4 E5000 Pro o XE AC | Modbus TCP y Third-Party Control activados | **Anker SOLIX Solarbank Max AC / 4 E5000 Pro** (también detecta XE AC) | [Anker SOLIX](anker.md) |
 | APsystems EZHI | Local Mode activado en la app AP EasyPower | **APsystems EZHI** | [APsystems EZHI](apsystems-ezhi.md) |
+| Dyness AquaVolt | Una pasarela RS485 a Modbus TCP en el puerto EMS de la batería | **Dyness AquaVolt** | [Dyness AquaVolt](dyness.md) |
 | Hoymiles MS-A2 o HiBattery compatible | MQTT configurado en Home Assistant y el ID completo del dispositivo | **Hoymiles MQTT** | [Hoymiles MQTT](hoymiles.md) |
 | Huawei SUN2000 con LUNA2000 | Un extremo Modbus TCP y Huawei Solar o escrituras Modbus directas | **Huawei SUN2000 + LUNA2000** | [Huawei](huawei.md) |
 | Indevolt SolidFlex o PowerFlex | La API local activada y el modo Tiempo real elegido en la app de Indevolt | **Indevolt SolidFlex / PowerFlex** | [Indevolt](indevolt.md) |
@@ -27,7 +28,7 @@ La opción LilyGo es una vía de conexión independiente para una batería Marst
 ## Añade cada batería
 
 1. Abre **Ajustes → Dispositivos y servicios → Añadir integración** y selecciona **Omnibattery**. En una instalación existente, abre Omnibattery y elige **Configurar**.
-2. Elige el número de unidades de batería de la instalación.
+2. Elige el número de unidades de batería de la instalación. **0** significa sin baterías: Omnibattery gestiona entonces solo un [cargador VE](../ev-chargers.md#without-batteries). En una instalación existente, 0 elimina todas las baterías, sus dispositivos y sus entidades.
 3. Selecciona la marca o vía de conexión de la primera batería.
 4. Sigue su guía de configuración y repite los pasos de marca y conexión para cada unidad restante.
 5. Completa los límites comunes de potencia y estado de carga.

@@ -8,6 +8,9 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+# ponytail: the `datetime` platform submodule overwrites the package-level name
+# `datetime` once HA loads it; runtime code uses this alias, annotations stay.
+from datetime import datetime as _datetime
 from typing import Any, Optional, Sequence
 
 from homeassistant.config_entries import ConfigEntry
@@ -58,6 +61,7 @@ from .const import (
     CONF_OFFGRID_POWER_SENSOR,
     CONF_OFFGRID_METER_INVERTED,
     CONF_OFFGRID_MODE_ENABLED,
+    CONF_OFFGRID_GRID_FORMER,
     CONF_THREE_PHASE_ENABLED,
     CONF_PHASE_1_CURRENT_SENSOR,
     CONF_PHASE_2_CURRENT_SENSOR,
@@ -123,8 +127,12 @@ from .const import (
     CONF_NO_PD_MODE_ENABLED,
     CONF_CHARGE_PRIORITY,
     DEFAULT_CHARGE_PRIORITY,
+    CONF_OBSERVED_CHARGE_PRIORITY,
+    DEFAULT_OBSERVED_CHARGE_PRIORITY,
     CONF_PRIMARY_BATTERY,
     DEFAULT_PRIMARY_BATTERY,
+    CONF_DISCHARGE_LAST_BATTERY,
+    DEFAULT_DISCHARGE_LAST_BATTERY,
     CONF_PRIMARY_FEEDFORWARD_ENABLED,
     DEFAULT_PRIMARY_FEEDFORWARD_ENABLED,
     CONF_NO_PD_COMMAND_DELAY,
@@ -185,6 +193,8 @@ from .const import (
     CONF_TD20_PRICE_VALLE,
     CONF_TD20_EXPORT_PRICE,
     CONF_TD20_WORKDAY_ENTITY,
+    CONF_FIXED_TARIFF_BANDS,
+    CONF_FIXED_TARIFF_BASE_PRICE,
     CONF_AVERAGE_PRICE_SENSOR,
     CONF_DP_PRICE_DISCHARGE_CONTROL,
     CONF_RT_PRICE_DISCHARGE_CONTROL,
@@ -237,16 +247,19 @@ from .const import (
     IDLE_RUNAWAY_GRACE_S,
     DISCHARGE_MIN_SOC_REENTRY_MARGIN,
     MIN_CHARGE_HYSTERESIS_PERCENT,
+    EXCLUDED_DEVICE_SETTLE_S,
     DEBUG_CONTROL_LOOP_DETAIL,
 )
 from .infra.lifecycle import is_reload_pending
-from .control.autonomous_mode import AutonomousBatteryModeManager
+from .control.autonomous_mode import GRID_TARGET_W, AutonomousBatteryModeManager
 from .control.charge_delay import ChargeDelayManager, _plan_owns_delay
+from .control import observed_priority, offgrid_former
 from .control.residual_load import apply_guards, guards_pending
 from .drivers.base import (
     AC_REGISTER_ONLY,
     DELIVERED_AC_POWER_KEY,
     InverterStatus,
+    NativeOperatingMode,
     can_take_setpoint,
     has_connected_mppt_pv,
     is_observed,
@@ -260,9 +273,14 @@ from .control.surplus_price_hold import SurplusPriceHoldManager
 from .infra.coordinator import MarstekVenusDataUpdateCoordinator
 from .infra.mac_tracking import publishable_macs
 from .infra.device_lookup import get_entry_device
+from .no_battery import has_batteries, remove_battery_entities
 from .notifications import HEALTH, async_dismiss, async_notify, load_categories, text
 from .tracking.hourly_balance import HourlyBalanceManager
-from .tracking.savings_tracker import SavingsTracker, has_price_source
+from .tracking.savings_tracker import (
+    DirectionalEnergyTracker,
+    SavingsTracker,
+    has_price_source,
+)
 from .tracking.non_responsive_tracker import NonResponsiveTracker
 from .tracking.daily_timeline import (
     ACTION_DISCHARGE,
@@ -343,6 +361,7 @@ PLATFORMS: list[Platform] = [
     Platform.NUMBER,
     Platform.SELECT,
     Platform.BUTTON,
+    Platform.DATETIME,
 ]
 
 # Sidebar dashboard panel served with the integration.
@@ -391,7 +410,24 @@ def _excluded_devices_panel_config(data: dict, ent_reg) -> list[dict]:
                 "ev_charger_no_telemetry": device.get("ev_charger_no_telemetry", False),
             }
         )
-    return devices
+    # Managed chargers feed the diagram's EV node, kept apart from the other
+    # excluded loads; their excluded twin (D10) is dropped so the car counts once.
+    managed = []
+    for charger in data.get("chargers", []):
+        sensor = charger.get("power_sensor") or ent_reg.async_get_entity_id(
+            "sensor", DOMAIN, f"omnibattery_charger_{charger['charger_key']}_power"
+        )
+        if sensor:
+            managed.append({
+                "power_sensor": sensor, "enabled": True,
+                "included_in_consumption": not charger.get("outside_grid_meter"),
+                # wired before the grid meter: the diagram adds it to the reading
+                "outside_grid_meter": bool(charger.get("outside_grid_meter")),
+                "enabled_entity": None, "is_ev_charger": True, "activity_sensor": None,
+                "ev_charger_no_telemetry": False,
+            })
+    sensors = {m["power_sensor"] for m in managed}
+    return [d for d in devices if d["power_sensor"] not in sensors] + managed
 
 
 def _check_ev_charger_type_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -504,6 +540,9 @@ async def _async_register_frontend_panel(hass: HomeAssistant, entry: ConfigEntry
             )
 
             data = entry.data
+            if not has_batteries(data):
+                # The panel hides the battery node, column, rows and tab.
+                panel_config["no_batteries"] = True
             # consumption_sensor is the net grid meter (+import / -export) the PD
             # loop regulates — it is the Grid node of the flow diagram.
             if data.get("consumption_sensor"):
@@ -757,7 +796,15 @@ POLICY_DISCHARGE_BLOCKERS = ECONOMIC_DISCHARGE_BLOCKERS | frozenset({
     "ev_charging",
     "excluded_device_dynamic_power_control",
     "nom_telemetry",
+    # A managed car is cut first at the cap; above it the battery may help.
+    "managed_ev_settling",
 })
+
+
+def _no_batteries(controller) -> bool:
+    """A home configured with no batteries: the meter, the prices and the car."""
+    entry = getattr(controller, "config_entry", None)
+    return not has_batteries(getattr(entry, "data", None) or {})
 
 
 class ChargeDischargeController:
@@ -777,6 +824,7 @@ class ChargeDischargeController:
             self.offgrid_power_sensor
             and config_entry.data.get(CONF_OFFGRID_MODE_ENABLED, False)
         )
+        self.offgrid_grid_former = config_entry.data.get(CONF_OFFGRID_GRID_FORMER)
 
         # State tracking
         self.previous_sensor = None
@@ -836,7 +884,13 @@ class ChargeDischargeController:
         # Which battery is filled first, which serves the house first, and whether
         # that one is handed the real demand instead of waiting for a grid error.
         self.charge_priority = config_entry.data.get(CONF_CHARGE_PRIORITY, DEFAULT_CHARGE_PRIORITY)
+        self.observed_charge_priority = config_entry.data.get(
+            CONF_OBSERVED_CHARGE_PRIORITY, DEFAULT_OBSERVED_CHARGE_PRIORITY
+        )
         self.primary_battery = config_entry.data.get(CONF_PRIMARY_BATTERY, DEFAULT_PRIMARY_BATTERY)
+        self.discharge_last_battery = config_entry.data.get(
+            CONF_DISCHARGE_LAST_BATTERY, DEFAULT_DISCHARGE_LAST_BATTERY
+        )
         self.primary_feedforward_enabled = config_entry.data.get(
             CONF_PRIMARY_FEEDFORWARD_ENABLED, DEFAULT_PRIMARY_FEEDFORWARD_ENABLED
         )
@@ -850,6 +904,7 @@ class ChargeDischargeController:
         self._scarce_solar_latched = False
         self._no_pd_command_delay = config_entry.data.get(CONF_NO_PD_COMMAND_DELAY, DEFAULT_NO_PD_COMMAND_DELAY)
         self._no_pd_debounce_unsub = None  # cancel handle for a pending debounced cycle
+        self._excluded_settle_unsub = None  # cancel handle for a pending settle wait (#1048)
         self.enable_system_power_limits = config_entry.data.get(
             CONF_ENABLE_SYSTEM_POWER_LIMITS,
             (
@@ -1163,6 +1218,8 @@ class ChargeDischargeController:
         self.td20_price_valle = config_entry.data.get(CONF_TD20_PRICE_VALLE)
         self.td20_export_price = config_entry.data.get(CONF_TD20_EXPORT_PRICE)
         self.td20_workday_entity = config_entry.data.get(CONF_TD20_WORKDAY_ENTITY)
+        self.fixed_tariff_bands = config_entry.data.get(CONF_FIXED_TARIFF_BANDS)
+        self.fixed_tariff_base_price = config_entry.data.get(CONF_FIXED_TARIFF_BASE_PRICE)
         self.max_price_threshold = effective_price_threshold(
             config_entry.data, CONF_MAX_PRICE_THRESHOLD, CONF_MAX_PRICE_THRESHOLD_ENABLED
         )
@@ -1288,9 +1345,14 @@ class ChargeDischargeController:
         self._dp_eval_projection = None  # ((time, delta_kwh), ...) the published plan projects from the last eval
         self._dp_eval_projection_capacity_kwh = 0.0  # fleet kWh converting that projection to SOC points
         self._dp_eval_rows = None  # ((start, end, solar, house, delta_kwh), ...) the optimizer plan's quarters, for the panel
+        self._dp_planned_loads = ()  # PlannedLoad list the last control plan (DP or Time Slot) reserved
+        self._dp_planned_basis = None  # (horizon end, price slots, solar surplus) they were estimated on; None: no plan yet
+        self._dp_planned_overruns = ()  # (start, end) where house + planned load pass the import cap
+        self._dp_planned_load_reeval_at = None  # last planned-load-driven re-evaluation (its wait starts here)
+        self._dp_planned_load_reeval_step = 0  # which REEVAL_BACKOFF_MIN wait follows it
         self._dp_last_eval_excluded_claim_kwh = None  # excluded-device solar claim at last DP (re)eval (#341)
-        self._dp_excluded_demand_reeval_at = None  # last claim-driven re-evaluation (cooldown)
-        self._dp_excluded_demand_reeval_count = 0  # claim-driven re-evaluations today (daily cap)
+        self._dp_excluded_demand_reeval_at = None  # last claim-driven re-evaluation (its wait starts here)
+        self._dp_excluded_demand_reeval_step = 0  # which REEVAL_BACKOFF_MIN wait follows it
         self._dp_last_eval_solar_remaining_kwh = None  # remaining solar forecast at last DP (re)eval
         self._dp_last_eval_solar_produced_kwh = None  # solar produced when that forecast was read
         self._dp_last_eval_solar_periods = None  # dated forecast periods at last DP (re)eval
@@ -1459,6 +1521,7 @@ class ChargeDischargeController:
         # solar T_start). Set from async_setup_entry after the controller exists.
         self._consumption_tracker = None
         self._savings_tracker = None
+        self._directional_energy = None
         self._accumulation_frozen = False
         self._daily_operation_timeline = None
         self.daily_operation_timeline = None
@@ -1511,6 +1574,18 @@ class ChargeDischargeController:
         return self.price_discharge_control
 
     @property
+    def predictive_charging_overridden(self) -> bool:
+        """Predictive charging is paused: by the user, or by off-grid mode (no grid)."""
+        return bool(
+            getattr(self, "predictive_charging_user_overridden", False)
+            or getattr(self, "offgrid_mode_enabled", False)
+        )
+
+    @predictive_charging_overridden.setter
+    def predictive_charging_overridden(self, value: bool) -> None:
+        self.predictive_charging_user_overridden = bool(value)
+
+    @property
     def consumption_sensor(self) -> str:
         """Return the meter currently feeding control and derived statistics."""
         if self.offgrid_mode_enabled and self.offgrid_power_sensor:
@@ -1555,13 +1630,91 @@ class ChargeDischargeController:
             hourly._last_sample_monotonic = None
             hourly._last_grid_w = None
 
+        directional = getattr(self, "_directional_energy", None)
+        if directional is not None:
+            directional._last = None
+
     def set_offgrid_mode(self, enabled: bool) -> None:
         """Select the alternate meter without changing any battery setting."""
         enabled = bool(enabled and self.offgrid_power_sensor)
         if enabled == self.offgrid_mode_enabled:
             return
         self.offgrid_mode_enabled = enabled
+        # Left behind, the island target would make the grid export.
+        getattr(self, "_setpoint_overrides", {}).pop("offgrid_former", None)
         self._reset_consumption_source_tracking()
+
+    def _offgrid_former(self, *, in_island: bool = True):
+        """The designated grid-forming battery, or None.
+
+        By default only while off-grid mode is on: that is when its rule
+        replaces the grid target and it leaves the automatic pool.
+        """
+        key = getattr(self, "offgrid_grid_former", None)
+        if not key or (in_island and not getattr(self, "offgrid_mode_enabled", False)):
+            return None
+        return next(
+            (c for c in self.coordinators if getattr(c, "device_key", None) == key),
+            None,
+        )
+
+    def _offgrid_former_limits(self, former):
+        """(t_charge, t_discharge, ceiling) for the former's SOC; None while unreadable."""
+        soc = (getattr(former, "data", None) or {}).get("battery_soc")
+        if soc is None or not former.is_available:
+            return None
+        state = getattr(self, "_offgrid_former_state", None)
+        if state is None:
+            state = self._offgrid_former_state = offgrid_former.FormerState()
+        state.phase = offgrid_former.next_phase(
+            state.phase, float(soc), float(getattr(former, "max_soc", None) or 100)
+        )
+        return offgrid_former.limits(
+            state.phase,
+            former.max_charge_power,
+            self.min_charge_power,
+            self.min_discharge_power,
+            self.deadband,
+        )
+
+    def offgrid_solar_ceiling(self):
+        """(ceiling W, phase) to copy to an external solar limiter, or None.
+
+        Follows the former's SOC with the island on or off.
+        """
+        former = ChargeDischargeController._offgrid_former(self, in_island=False)
+        limits = (
+            None if former is None
+            else ChargeDischargeController._offgrid_former_limits(self, former)
+        )
+        if limits is None:
+            return None
+        return limits[2], self._offgrid_former_state.phase
+
+    def _offgrid_former_target(self, limits, reading):
+        """Register this cycle's island target; return it with the command bounds."""
+        state = self._offgrid_former_state
+        target, low, high = offgrid_former.decide(
+            state, time.monotonic(), reading, self.previous_power, limits[0], limits[1],
+            gated=state.phase == offgrid_former.PHASE_NORMAL,
+            min_charge_w=self.min_charge_power,
+            deadband_w=self.deadband,
+        )
+        direction = "idle" if low == high else "charge" if high > 0 else "discharge"
+        if (state.phase, direction) != state.mode:
+            # A new target is not a load step: no derivative kick out of it.
+            state.mode = (state.phase, direction)
+            self.previous_error = reading - target
+            self.derivative_filtered = 0.0
+        self.set_setpoint_override("offgrid_former", target, priority=20)
+        return target, low, high
+
+    async def _offgrid_former_stop(self) -> None:
+        """Blind island (meter or former unreadable): supports to 0 W, not their last command."""
+        await self._stop_all_batteries_for_block("off-grid former")
+        state = getattr(self, "_offgrid_former_state", None)
+        if state is not None:
+            state.mode = None
 
     def _schedule_charge_delay_state_save(self) -> None:
         """Persist charge delay latch state (delegates to ChargeDelayManager)."""
@@ -1638,11 +1791,11 @@ class ChargeDischargeController:
         )
         if raw is None or raw == "":
             return None
-        candidate = raw if isinstance(raw, datetime) else None
+        candidate = raw if isinstance(raw, _datetime) else None
         if candidate is None:
             text = str(raw).strip()
             try:
-                candidate = datetime.fromisoformat(text.replace("Z", "+00:00"))
+                candidate = _datetime.fromisoformat(text.replace("Z", "+00:00"))
             except ValueError:
                 try:
                     hour_text, minute_text = text.split(":", 1)
@@ -2074,10 +2227,10 @@ class ChargeDischargeController:
         # ceiling every planner charge path uses (_charge_ceiling_soc).
         weekly_pending = ChargeDischargeController._weekly_full_charge_pending(self)
         # The plan's floor (#941): peak shaving's SOC band is a peak reserve,
-        # not normal-load energy, unless peak shaving already holds the battery
-        # (the engine's own rule, #627).
-        held_check = getattr(self, "_is_capacity_protection_soc_limited", None)
-        held = callable(held_check) and held_check() is True
+        # not normal-load energy, so a held battery's line stays flat (#1067).
+        # shortcut: before sunrise the plan lets the band cover forecast load
+        # above the import limit and the chart does not; pass the plan's hold
+        # here if a forecast interval ever averages above that limit.
         result = []
         for index, coordinator in enumerate(getattr(self, "coordinators", ())):
             manual_owned = self._is_battery_manual_owned(coordinator)
@@ -2102,9 +2255,7 @@ class ChargeDischargeController:
                     stored_kwh=capacity * max(0.0, min(100.0, soc)) / 100.0,
                     capacity_kwh=capacity,
                     min_soc_pct=self._daily_operation_float(
-                        effective_min_soc(coordinator)
-                        if held
-                        else ChargeDischargeController._planning_floor_soc(
+                        ChargeDischargeController._planning_floor_soc(
                             self, coordinator
                         ),
                         0.0,
@@ -2217,7 +2368,7 @@ class ChargeDischargeController:
         for raw_slot in raw_slots:
             start = getattr(raw_slot, "start", None)
             end = getattr(raw_slot, "end", None)
-            if not isinstance(start, datetime) or not isinstance(end, datetime):
+            if not isinstance(start, _datetime) or not isinstance(end, _datetime):
                 continue
             slot_pairs.append(
                 (
@@ -2333,7 +2484,7 @@ class ChargeDischargeController:
                             target,
                             (
                                 projection_datetime(deadlines[raw_slot])
-                                if isinstance(deadlines.get(raw_slot), datetime)
+                                if isinstance(deadlines.get(raw_slot), _datetime)
                                 else None
                             ),
                             kinds.get(raw_slot, "scheduled"),
@@ -2576,10 +2727,10 @@ class ChargeDischargeController:
         for end in ends:
             if isinstance(end, str):
                 try:
-                    end = datetime.fromisoformat(end)
+                    end = _datetime.fromisoformat(end)
                 except ValueError:
                     continue
-            if not isinstance(end, datetime):
+            if not isinstance(end, _datetime):
                 continue
             # The planner works on local wall clock; align it with ``now``.
             if end.tzinfo is None and now.tzinfo is not None:
@@ -2652,11 +2803,25 @@ class ChargeDischargeController:
         if getattr(self, "predictive_charging_mode", None) != PREDICTIVE_MODE_DYNAMIC_PRICING:
             update([])
             return
-        day_start = datetime.combine(current.date(), datetime.min.time())
+        day_start = _datetime.combine(current.date(), _datetime.min.time())
         try:
             update(pricing.price_slots_between(day_start, day_start + timedelta(hours=48)))
         except Exception:  # noqa: BLE001 - display data must not block the projection
             _LOGGER.debug("Daily operation timeline price update failed", exc_info=True)
+
+    def _daily_operation_update_planned_load(self, manager) -> None:
+        """Give the timeline the planned loads (evcc) the last plan reserved."""
+        update = getattr(manager, "update_planned_load", None)
+        if not callable(update):
+            return
+        # The loads outlive the plan (a mode switch, manual mode): drawn only under one.
+        planning = (
+            getattr(self, "predictive_charging_enabled", False)
+            and not getattr(self, "manual_mode_enabled", False)
+            and getattr(self, "predictive_charging_mode", None)
+            in (PREDICTIVE_MODE_DYNAMIC_PRICING, PREDICTIVE_MODE_TIME_SLOT)
+        )
+        update((getattr(self, "_dp_planned_loads", None) or ()) if planning else ())
 
     def _refresh_daily_operation_timeline(
         self, *, now: datetime | None = None, force_projection: bool = False
@@ -2665,7 +2830,7 @@ class ChargeDischargeController:
         manager = getattr(self, "_daily_operation_timeline", None)
         if manager is None:
             return
-        current = now if isinstance(now, datetime) else dt_util.now()
+        current = now if isinstance(now, _datetime) else dt_util.now()
         normalize_time = getattr(manager, "as_local_datetime", None)
         if callable(normalize_time):
             try:
@@ -2695,7 +2860,7 @@ class ChargeDischargeController:
             last_at = self._daily_operation_last_runtime_at
             elapsed = (
                 max(0.0, (current - last_at).total_seconds())
-                if isinstance(last_at, datetime)
+                if isinstance(last_at, _datetime)
                 else 0.0
             )
             sample_duration_s = min(elapsed, 60.0)
@@ -2746,6 +2911,9 @@ class ChargeDischargeController:
             if should_project:
                 ChargeDischargeController._daily_operation_update_prices(
                     self, manager, current
+                )
+                ChargeDischargeController._daily_operation_update_planned_load(
+                    self, manager
                 )
                 projection = self._daily_operation_build_projection(current)
                 self._daily_operation_last_projection_signature = projection_signature
@@ -3220,6 +3388,9 @@ class ChargeDischargeController:
         apply — if a safety block is set, the manual write is skipped.
         """
         self._manual_slot_owned = set()
+        if ChargeDischargeController._offgrid_former(self) is not None:
+            # A fixed-power slot would charge from, or discharge into, the former.
+            return
         for coord in self.coordinators:
             if ChargeDischargeController._is_battery_manual_owned(coord):
                 continue
@@ -3459,6 +3630,8 @@ class ChargeDischargeController:
         price needs neither: it reads the ``_dp_config_dirty_at`` stamp to drop
         its cached "not needed" decision.
         """
+        if _no_batteries(self):
+            return  # no battery, no plan to rebuild (the car's own plan calls this)
         self.last_evaluation_soc = None
         self._dp_config_dirty = True
         self._dp_config_dirty_at = time.monotonic()
@@ -3475,6 +3648,9 @@ class ChargeDischargeController:
             self.offgrid_power_sensor
             and self.config_entry.data.get(CONF_OFFGRID_MODE_ENABLED, False)
         )
+        self.offgrid_grid_former = self.config_entry.data.get(CONF_OFFGRID_GRID_FORMER)
+        # Re-registered by the next cycle if the island rule still applies.
+        getattr(self, "_setpoint_overrides", {}).pop("offgrid_former", None)
         if self.consumption_sensor != old_consumption_sensor:
             self._reset_consumption_source_tracking()
         self.meter_inverted = self.config_entry.data.get(CONF_METER_INVERTED, False)
@@ -3502,15 +3678,10 @@ class ChargeDischargeController:
         day_changed = new_weekly_day != self.weekly_full_charge_day
         feature_disabled = self.weekly_full_charge_enabled and not new_weekly_enabled
         if day_changed or feature_disabled:
-            _LOGGER.info("Weekly Full Charge: %s - resetting completion state",
-                         f"day changed from {self.weekly_full_charge_day.upper()} to {new_weekly_day.upper()}"
-                         if day_changed else "feature disabled")
-            # If registers were written for a charge still in progress, schedule a hardware restore
-            if self.weekly_full_charge_registers_written and not self.weekly_full_charge_complete:
-                _LOGGER.info("Weekly Full Charge: Mid-charge abort detected - hardware restore pending")
-                self._weekly_charge_needs_restore = True
-            self.weekly_full_charge_complete = False
-            self.weekly_full_charge_registers_written = False
+            self._weekly_charge_mgr.reset_run(
+                f"day changed from {self.weekly_full_charge_day.upper()} to {new_weekly_day.upper()}"
+                if day_changed else "feature disabled"
+            )
         self.weekly_full_charge_enabled = new_weekly_enabled
         self.weekly_full_charge_day = new_weekly_day
 
@@ -3539,7 +3710,13 @@ class ChargeDischargeController:
         # Must run after the PD params above are reloaded so the override wins.
         self.no_pd_mode_enabled = self.config_entry.data.get(CONF_NO_PD_MODE_ENABLED, DEFAULT_NO_PD_MODE_ENABLED)
         self.charge_priority = self.config_entry.data.get(CONF_CHARGE_PRIORITY, DEFAULT_CHARGE_PRIORITY)
+        self.observed_charge_priority = self.config_entry.data.get(
+            CONF_OBSERVED_CHARGE_PRIORITY, DEFAULT_OBSERVED_CHARGE_PRIORITY
+        )
         self.primary_battery = self.config_entry.data.get(CONF_PRIMARY_BATTERY, DEFAULT_PRIMARY_BATTERY)
+        self.discharge_last_battery = self.config_entry.data.get(
+            CONF_DISCHARGE_LAST_BATTERY, DEFAULT_DISCHARGE_LAST_BATTERY
+        )
         self.primary_feedforward_enabled = self.config_entry.data.get(
             CONF_PRIMARY_FEEDFORWARD_ENABLED, DEFAULT_PRIMARY_FEEDFORWARD_ENABLED
         )
@@ -3594,6 +3771,8 @@ class ChargeDischargeController:
         self.td20_price_valle = self.config_entry.data.get(CONF_TD20_PRICE_VALLE)
         self.td20_export_price = self.config_entry.data.get(CONF_TD20_EXPORT_PRICE)
         self.td20_workday_entity = self.config_entry.data.get(CONF_TD20_WORKDAY_ENTITY)
+        self.fixed_tariff_bands = self.config_entry.data.get(CONF_FIXED_TARIFF_BANDS)
+        self.fixed_tariff_base_price = self.config_entry.data.get(CONF_FIXED_TARIFF_BASE_PRICE)
         self.max_price_threshold = effective_price_threshold(
             self.config_entry.data, CONF_MAX_PRICE_THRESHOLD, CONF_MAX_PRICE_THRESHOLD_ENABLED
         )
@@ -4635,9 +4814,14 @@ class ChargeDischargeController:
         # peak shaving spend the battery on purpose.
         guard = getattr(manager, "_release_guard", None)
         released = guard() if callable(guard) else None
+        # A slot charged to its end that is done early (the house drew less
+        # than forecast, or the battery was full) holds what is left of it: the
+        # plan never discharged there (#1075).
+        schedule = getattr(self, "_dynamic_pricing_schedule", None)
+        done = getattr(self, "_dp_completed_slots", None) or ()
         # No holds (the previous allocator planned, D2) or another mode: none.
         planned = (
-            holds
+            holds | {s for s in getattr(schedule, "slot_charge_to_end", ()) if s.start in done}
             if holds is not None and manager is not None and manager.dynamic_pricing_active()
             else ()
         )
@@ -4664,7 +4848,7 @@ class ChargeDischargeController:
                 self.remove_discharge_block("price_reserve", coordinator=coordinator)
         # The status sensor's view: the held slot and where its run ends.
         until = slot.end if slot is not None else None
-        starts = {s.start: s for s in holds or ()}
+        starts = {s.start: s for s in planned}
         while until in starts:
             until = starts[until].end
         # Every run of held slots not yet over, as the daily chart draws them
@@ -4701,6 +4885,27 @@ class ChargeDischargeController:
             self.set_discharge_block("ev_charging", "ev_charging")
         else:
             self.remove_discharge_block("ev_charging")
+
+    def _refresh_managed_ev_blocks(self) -> None:
+        """Blockers from managed chargers (own sources, never ``ev_pause``)."""
+        manager = getattr(self, "_ev_charging_mgr", None)
+        policies = list(manager.policies.values()) if manager is not None else []
+        charge = [p.key for p in policies if p.block_battery_charge]
+        discharge = [p.key for p in policies if p.block_battery_discharge]
+        if charge:
+            self.set_charge_block(
+                "managed_ev_solar_priority", "managed_ev_solar_priority",
+                {"chargers": ",".join(charge)},
+            )
+        else:
+            self.remove_charge_block("managed_ev_solar_priority")
+        if discharge:
+            self.set_discharge_block(
+                "managed_ev_settling", "managed_ev_settling",
+                {"chargers": ",".join(discharge)},
+            )
+        else:
+            self.remove_discharge_block("managed_ev_settling")
 
     def _refresh_dynamic_power_control_block(self) -> None:
         """Let self-regulating excluded loads react before battery operation."""
@@ -4772,6 +4977,7 @@ class ChargeDischargeController:
         if pricing_mgr is not None:
             pricing_mgr.refresh_curtailment_runtime()
         self._refresh_ev_blocks()
+        self._refresh_managed_ev_blocks()
         # Price-aware surplus absorption guards on both the curtailment runtime
         # status and the ev_pause blocker, so it runs after both are current.
         # Reading a stale registry released the hold for a whole cycle whenever
@@ -4967,8 +5173,9 @@ class ChargeDischargeController:
         For discharging: only checks min_soc
         """
         available_batteries = []
+        former = ChargeDischargeController._offgrid_former(self)
         for coordinator in self.coordinators:
-            if coordinator.data is None:
+            if coordinator.data is None or coordinator is former:
                 continue
 
             # Individual manual mode is an ownership boundary, not an
@@ -5663,11 +5870,15 @@ class ChargeDischargeController:
             and getattr(self, "grid_import_window_enabled", False)
             and getattr(tracker, "window_valid", False)
         )
+        # Without batteries nothing here could have covered it: the car's own
+        # limit is what keeps the import down, so there is nothing to warn of.
+        warn = not _no_batteries(self)
         if window:
             # The bill is the quarter's mean: one warning per quarter whose
             # budget is spent, not per instant above a moving cap.
             if (
-                tracker.window_import_kwh * 3.6e6 > configured * 900.0
+                warn
+                and tracker.window_import_kwh * 3.6e6 > configured * 900.0
                 and getattr(self, "_cap_warned_quarter", None) != tracker.window_quarter
             ):
                 self._cap_warned_quarter = tracker.window_quarter
@@ -5681,7 +5892,7 @@ class ChargeDischargeController:
             now = time.monotonic()
             if since is None:
                 self._cap_shortfall_since = now
-            elif now - since >= 30 and not getattr(self, "_cap_shortfall_warned", False):
+            elif warn and now - since >= 30 and not getattr(self, "_cap_shortfall_warned", False):
                 self._cap_shortfall_warned = True
                 _LOGGER.warning(
                     "Grid import cap: could not keep the grid import under %.0fW "
@@ -6937,11 +7148,15 @@ class ChargeDischargeController:
         demand.  Missing battery telemetry remains fail-safe after the same
         confirmation window: a persistent severe import is still protected.
         """
-        if not has_fresh_publication or not sensor_within_stale_tolerance:
-            # Confirmation means consecutive fresh evidence. A stale/watchdog
-            # pass breaks the streak instead of carrying an old overload toward
-            # a hard stop.
+        if not sensor_within_stale_tolerance:
+            # A silent meter breaks the streak instead of carrying an old
+            # overload toward a hard stop.
             self._predictive_hard_limit_samples = 0
+            return False
+        if not has_fresh_publication:
+            # A timer pass between two publications is no evidence either way.
+            # Resetting here kept a meter slower than the 2 s timer from ever
+            # confirming (#1075).
             return False
 
         measured = self._measured_battery_power()
@@ -6954,7 +7169,12 @@ class ChargeDischargeController:
         # The house alone above the grid import cap is not an emergency: it only
         # needs the charge handed over, so it is judged against the ordinary
         # trigger and confirmed faster (#683).
-        peak = self.capacity_protection_enabled and physical_base_load > target_power + trigger
+        # A charge already at idle leaves the house alone on the meter: once
+        # stopping it was not enough, the same trigger applies whatever the
+        # reserve switch says, or up to the hard margin stays imported (#1075).
+        peak = (
+            self.capacity_protection_enabled or self.previous_power >= 0
+        ) and physical_base_load > target_power + trigger
 
         if not (emergency or peak):
             self._predictive_hard_limit_samples = 0
@@ -7375,6 +7595,8 @@ class ChargeDischargeController:
             # the available maximum.
             self.previous_error = error
             self.derivative_filtered = 0.0  # drop any derivative carried from the main loop
+            # Timer passes no longer clear it, so a slot must not inherit it.
+            self._predictive_hard_limit_samples = 0
             self._predictive_slot_start_monotonic = 0.0
             self._predictive_floor_released = False
             resume_charge = getattr(self, "_predictive_resume_charge_power", None)
@@ -7489,7 +7711,10 @@ class ChargeDischargeController:
         # confirmation streak is active, re-assert the current positive charge
         # command; otherwise keep the existing no-op behavior for repeated values.
         if not has_new_control_sample and sensor_within_stale_tolerance:
-            if getattr(self, "_predictive_hard_limit_samples", 0) == 0:
+            if (
+                getattr(self, "_predictive_hard_limit_samples", 0) == 0
+                or not has_fresh_publication
+            ):
                 _LOGGER.debug(
                     "Predictive charging: meter publication has no new transformed "
                     "value; maintaining last command %.1fW",
@@ -7866,6 +8091,10 @@ class ChargeDischargeController:
                 "[%s] Skipping automatic power write - individual manual mode owns this battery",
                 getattr(coordinator, "name", coordinator),
             )
+            return False
+
+        if owner == "automatic" and coordinator is ChargeDischargeController._offgrid_former(self):
+            # It is the island's slack bus: its power is whatever the rest leaves.
             return False
 
         # Skip if battery is unreachable
@@ -8844,7 +9073,11 @@ class ChargeDischargeController:
     def _uncommanded_battery_powers(self) -> list:
         """(battery, signed AC power, + charge) of each one not under control."""
         powers = []
+        # In island the meter IS the former's port: counting it again doubles it.
+        former = ChargeDischargeController._offgrid_former(self)
         for coordinator in self.coordinators:
+            if coordinator is former:
+                continue
             observed = is_observed(coordinator)
             if not observed and not ChargeDischargeController._is_battery_manual_owned(
                 coordinator
@@ -8909,6 +9142,64 @@ class ChargeDischargeController:
                 "discharge %.0fW", grid_w, adjusted, charging, giving,
             )
         return adjusted
+
+    def _observed_priority_shift(
+        self, now: float, error_w: float, import_w: float, allowed: bool = True
+    ) -> float:
+        """This cycle's offer to or from the observed batteries (control/observed_priority.py).
+
+        ``allowed`` False is a cycle the rule sits out: the offer comes off.
+        """
+        mode = getattr(self, "observed_charge_priority", observed_priority.NONE)
+        state = getattr(self, "_observed_priority_state", None)
+        if state is None:
+            if mode == observed_priority.NONE:
+                return 0.0
+            state = self._observed_priority_state = observed_priority.PriorityState()
+        manager = getattr(self, "_autonomous_mode_mgr", None)
+        # Only the ones that can answer: readable, and not resting in Manual.
+        observed = [
+            (c, power)
+            for c, power in ChargeDischargeController._uncommanded_battery_powers(self)
+            if is_observed(c) and c.is_available and not (
+                supports_nom_mode(c) and manager is not None
+                and manager.effective(c) is not NativeOperatingMode.NOM
+            )
+        ]
+
+        def _mean_soc(batteries):
+            socs = [
+                float(soc)
+                for soc in ((getattr(c, "data", None) or {}).get("battery_soc") for c in batteries)
+                if soc is not None
+            ]
+            return sum(socs) / len(socs) if socs else None
+
+        lead = None
+        if observed and allowed:
+            lead = observed_priority.leader(
+                state,
+                mode,
+                _mean_soc([c for c, _ in observed]),
+                _mean_soc(
+                    [c for c in self.coordinators if can_take_setpoint(c) and c.is_available]
+                ),
+            )
+        shift = observed_priority.shift(
+            state, now, lead, error_w, import_w, self.previous_power,
+            sum(max(0.0, power) for _, power in observed),
+            deadband_w=self.deadband, min_charge_w=self.min_charge_power,
+        )
+        if shift != state.shift_w:
+            if not shift and state.shift_w and lead is not None and now < state.retry_at:
+                _LOGGER.info(
+                    "Charge priority (%s): the %.0fW offered were not taken, trying again in %.0fs",
+                    lead, abs(state.shift_w), state.retry_at - now,
+                )
+            # A new offer is not a load step: no derivative kick out of it.
+            self.previous_error += shift - state.shift_w
+            state.shift_w = shift
+        return shift
 
     def _measured_battery_power(self):
         """Aggregate measured automatic-battery power in controller convention.
@@ -9126,6 +9417,7 @@ class ChargeDischargeController:
         """Stop entry-owned control/pricing tasks before hardware teardown."""
         self._unloading = True
         self._cancel_no_pd_debounced_run()
+        self._cancel_excluded_settle_run()
         current = asyncio.current_task()
         tasks = {
             task
@@ -9151,7 +9443,7 @@ class ChargeDischargeController:
             if callable(flush):
                 await flush()
 
-    async def async_update_charge_discharge(self, now=None):
+    async def async_update_charge_discharge(self, now=None, *, settled=False):
         """Run one control cycle, guarded against overlapping triggers.
 
         Invoked by both the periodic safety timer and the consumption-sensor
@@ -9160,6 +9452,25 @@ class ChargeDischargeController:
         so re-entering would only risk concurrent Modbus writes.
         """
         if getattr(self, "_unloading", False):
+            return
+        # Excluded-device settle (#1048): a sensor event waits a moment before
+        # its cycle, so an excluded-device sensor derived from the grid meter (a
+        # template) has caught up when calculate_adjustment() reads it. Events
+        # inside the wait collapse into its single run. The periodic safety
+        # timer is never deferred.
+        # shortcut: an event landing just before the wait ends is read at once,
+        # so a meter (or unsynchronised phase sensors) publishing faster than the
+        # wait can still meet a stale excluded value; restart the wait per event
+        # if that shows up, at the cost of a slower loop on those meters.
+        if (
+            now is None
+            and not settled
+            and ChargeDischargeController._has_active_metered_excluded_devices(self)
+        ):
+            if getattr(self, "_excluded_settle_unsub", None) is None:
+                self._excluded_settle_unsub = async_call_later(
+                    self.hass, EXCLUDED_DEVICE_SETTLE_S, self._fire_excluded_settle_run
+                )
             return
         # No-PD command delay (debounce): on a sensor event, defer the cycle by
         # the configured delay and collapse any further events in that window into
@@ -9191,7 +9502,8 @@ class ChargeDischargeController:
         async with self._control_lock:
             previous_cycle_monotonic = self._last_cycle_monotonic
             # Safety-timer pacing (#654): a tick inside the user's pacing window
-            # (No-PD Command Delay, else PD Min Cycle Interval) still runs the
+            # (No-PD Command Delay, else PD Min Cycle Interval), or while an
+            # excluded-device settle wait is pending (#1048), still runs the
             # structural/safety review, but keeps the last command instead of
             # acting on a fresh meter sample. Otherwise a fast meter turns the
             # 2 s timer into a command every tick, defeating both settings.
@@ -9200,10 +9512,9 @@ class ChargeDischargeController:
                 if self.no_pd_mode_enabled and self._no_pd_command_delay > 0
                 else self._min_cycle_interval_s
             )
-            self._timer_tick_paced = (
-                now is not None
-                and pace_s > 0
-                and time.monotonic() - previous_cycle_monotonic < pace_s
+            self._timer_tick_paced = now is not None and (
+                (pace_s > 0 and time.monotonic() - previous_cycle_monotonic < pace_s)
+                or getattr(self, "_excluded_settle_unsub", None) is not None
             )
             self._last_cycle_monotonic = time.monotonic()
             self._cycle_kept_last_command = False
@@ -9215,6 +9526,39 @@ class ChargeDischargeController:
             # out would let ticks add cycles on top of the paced meter updates.
             if now is not None and self._cycle_kept_last_command:
                 self._last_cycle_monotonic = previous_cycle_monotonic
+
+    def _has_active_metered_excluded_devices(self) -> bool:
+        """Return whether any enabled excluded device has a numeric power sensor."""
+        entry = getattr(self, "config_entry", None)
+        data = getattr(entry, "data", None) or {}
+        return any(
+            device.get("enabled", True)
+            and not device.get("ev_charger_no_telemetry", False)
+            and bool(device.get("power_sensor"))
+            for device in (data.get("excluded_devices") or [])
+        )
+
+    @callback
+    def _fire_excluded_settle_run(self, _now) -> None:
+        """Launch the cycle a sensor event asked for, now that the wait is over."""
+        self._excluded_settle_unsub = None
+        if getattr(self, "_unloading", False):
+            return
+        coroutine = self.async_update_charge_discharge(settled=True)
+        create = getattr(self, "_create_entry_background_task", None)
+        if callable(create):
+            create(coroutine, "omnibattery_control_cycle")
+        else:
+            self.config_entry.async_create_background_task(
+                self.hass, coroutine, "omnibattery_control_cycle"
+            )
+
+    def _cancel_excluded_settle_run(self) -> None:
+        """Cancel any pending excluded-device settle wait (e.g. on unload)."""
+        unsub = getattr(self, "_excluded_settle_unsub", None)
+        if unsub is not None:
+            unsub()
+            self._excluded_settle_unsub = None
 
     def _schedule_no_pd_debounced_run(self):
         """Arm a one-shot deferred control cycle for the no-PD command delay.
@@ -10261,7 +10605,7 @@ class ChargeDischargeController:
                 and self.hass.state == CoreState.running
             ):
                 self._meter_wait_since = (
-                    now if isinstance(now, datetime) else dt_util.utcnow()
+                    now if isinstance(now, _datetime) else dt_util.utcnow()
                 )
             report_time = self._meter_wait_since
         age_s = (
@@ -10432,7 +10776,7 @@ class ChargeDischargeController:
 
     def _sensor_age_seconds(self, sensor_report_time, now=None):
         """Return the real age of the current grid sample."""
-        reference_time = now if isinstance(now, datetime) else dt_util.utcnow()
+        reference_time = now if isinstance(now, _datetime) else dt_util.utcnow()
         return max(0.0, (reference_time - sensor_report_time).total_seconds())
 
     def _sensor_is_within_stale_tolerance(self, sensor_report_time, now=None):
@@ -10454,10 +10798,18 @@ class ChargeDischargeController:
         """
         self._accumulation_frozen = True
         try:
+            if ChargeDischargeController._offgrid_former(self) is not None:
+                # In island the supports would keep their last command through
+                # the restart, against a former nobody regulates for.
+                for coordinator in self.coordinators:
+                    await self._set_battery_power(coordinator, 0, 0)
             await self._autonomous_mode_mgr.async_rest_all()
         finally:
             if self._consumption_tracker is not None:
                 await self._consumption_tracker.async_save_all()
+            directional = getattr(self, "_directional_energy", None)
+            if directional is not None:
+                await directional.async_save()
 
     async def _run_control_cycle(self, now=None):
         """Update the charge/discharge power of the batteries."""
@@ -10526,6 +10878,9 @@ class ChargeDischargeController:
             savings = getattr(self, "_savings_tracker", None)
             if savings is not None:
                 savings.sample()
+            directional = getattr(self, "_directional_energy", None)
+            if directional is not None:
+                directional.sample()
 
         # The timeline is a diagnostic boundary. It observes the completed
         # telemetry/profile work and never gates or alters the control cycle.
@@ -10547,6 +10902,10 @@ class ChargeDischargeController:
         # would otherwise starve it, and a persistent issue raised earlier could
         # never be cleared. Self-throttled, so running it every cycle is cheap.
         self._pricing_mgr.maybe_check_price_data_health()
+        if _no_batteries(self):
+            # No battery plan asks for them (it is what refreshes them with
+            # batteries): the car's price slots are kept fresh here.
+            await self._pricing_mgr._maybe_refresh_service_prices()
 
         # === NATIVE MODE OF AUTONOMOUS BATTERIES ===
         # Ahead of every path that can command power and of every early return.
@@ -10554,6 +10913,17 @@ class ChargeDischargeController:
         autonomous_mode_mgr = getattr(self, "_autonomous_mode_mgr", None)
         if autonomous_mode_mgr is not None:
             await autonomous_mode_mgr.async_reconcile()
+        # === MANAGED EV CHARGERS ===
+        # Ahead of manual mode and every early return: the car keeps its own
+        # control, and its policy must be current before the blockers and the
+        # PD read it (docs/plans/ocpp-ev-charging §7.2). No I/O here.
+        ev_mgr = getattr(self, "_ev_charging_mgr", None)
+        if ev_mgr is not None:
+            try:
+                ev_mgr.prepare_cycle()
+            except Exception:  # noqa: BLE001 - a charger bug must never stop the batteries
+                _LOGGER.exception("EV charging cycle failed; batteries continue without its policy")
+                ev_mgr.policies = {}
 
         # === MANUAL MODE CHECK (highest priority) ===
         # If manual mode is enabled, skip all automatic control logic
@@ -10634,7 +11004,8 @@ class ChargeDischargeController:
             return
 
         # === Predictive Grid Charging Logic (mode dispatch) ===
-        if self.predictive_charging_enabled:
+        # Every mode plans a battery's charge: without one there is no plan.
+        if self.predictive_charging_enabled and not _no_batteries(self):
             try:
                 if self.predictive_charging_mode == PREDICTIVE_MODE_DYNAMIC_PRICING:
                     await self._handle_dynamic_pricing_predictive_charging()
@@ -10698,6 +11069,18 @@ class ChargeDischargeController:
         self._check_missing_configured_sensors()
         consumption_state = self.hass.states.get(self.consumption_sensor)
         sensor_raw = self._apply_meter_transform(consumption_state)
+        # Island with a designated grid former: its rule replaces the grid target.
+        former = ChargeDischargeController._offgrid_former(self)
+        former_limits = (
+            None if former is None
+            else ChargeDischargeController._offgrid_former_limits(self, former)
+        )
+        if former is None:
+            getattr(self, "_setpoint_overrides", {}).pop("offgrid_former", None)
+        elif sensor_raw is None or former_limits is None:
+            await ChargeDischargeController._offgrid_former_stop(self)
+            if sensor_raw is not None:
+                return
         if sensor_raw is None:
             self._log_consumption_sensor_issue(consumption_state)
             if self._phase_safety_pending:
@@ -10736,6 +11119,10 @@ class ChargeDischargeController:
             sensor_report_time is None
             or self._sensor_is_within_stale_tolerance(sensor_report_time, now)
         )
+
+        if former is not None and not sensor_within_stale_tolerance:
+            await ChargeDischargeController._offgrid_former_stop(self)
+            return
 
         if is_stale and not has_new_control_sample:
             self._stale_cycles += 1
@@ -10809,7 +11196,9 @@ class ChargeDischargeController:
         self._resolve_home_consumption_sensor()
         excluded_adjustment = self._external_loads.calculate_adjustment()
         if excluded_adjustment != 0:
-            if excluded_adjustment > 0:
+            if _no_batteries(self):
+                pass  # the correction stays; there is no battery demand to report
+            elif excluded_adjustment > 0:
                 _LOGGER.info("Reducing battery demand by %.1fW (excluded devices)", excluded_adjustment)
             else:
                 _LOGGER.info("Increasing battery demand by %.1fW (additional devices)", abs(excluded_adjustment))
@@ -10821,6 +11210,21 @@ class ChargeDischargeController:
         if self._hourly_balance_mgr is not None:
             await self._hourly_balance_mgr.async_process()
             active_target = self.compute_active_target()
+
+        former_low = former_high = None
+        if former_limits is not None:
+            # No grid to leave an excluded load on: the former would carry it alone.
+            sensor_actual = sensor_filtered
+            active_target, former_low, former_high = (
+                ChargeDischargeController._offgrid_former_target(
+                    self, former_limits, sensor_actual
+                )
+            )
+            if former_low == former_high:
+                # An explicit 0 W, not the deadband's "keep the last command": a
+                # support may still run one (a discharge entering "full", an
+                # order from before a restart or a measurement hold).
+                await self._stop_all_batteries_for_block("off-grid idle")
 
         # After the excluded-device correction, which belongs to both views: taken
         # afterwards the two corrections could add up to an export nobody makes.
@@ -10846,7 +11250,14 @@ class ChargeDischargeController:
         # before deadband and first-execution handling, otherwise a previous
         # hourly-balance discharge can be kept alive by an early return.
         before_cap = sensor_actual
-        active_target, sensor_actual = self._apply_capacity_protection(sensor_actual, active_target)
+        if former_limits is None:
+            active_target, sensor_actual = self._apply_capacity_protection(sensor_actual, active_target)
+        else:
+            # No grid to cap: its reserve and forced idle would hold the supports.
+            self._setpoint_overrides.pop("capacity_protection", None)
+            self._capacity_protection_force_idle = False
+            self._reserve_blocks_discharge = False
+            self._cap_overrides_policy = False
         if sensor_actual > before_cap:
             uncommanded_left = 0.0
 
@@ -10865,6 +11276,24 @@ class ChargeDischargeController:
             self._active_discharge_batteries = []
             self._active_charge_batteries = []
             return
+
+        # WHO CHARGES FIRST, an observed battery or the fleet: an offer on the
+        # reading. Not in off-grid mode, where the meter is one the observed
+        # battery does not follow (and a former, if named, leads), nor while the
+        # import cap asks for cover, nor under a target away from 0 W: that is
+        # an import or an export made on purpose.
+        offer = ChargeDischargeController._observed_priority_shift(
+            self, (now or dt_util.utcnow()).timestamp(),
+            sensor_actual - active_target, physical - active_target,
+            allowed=(
+                not getattr(self, "offgrid_mode_enabled", False)
+                and sensor_actual == before_cap
+                and abs(active_target) <= GRID_TARGET_W
+            ),
+        )
+        sensor_actual += offer
+        # The guards rebuild the physical meter, and the offer is not on it.
+        uncommanded_charge -= offer
 
         # CRITICAL: Check deadband on the automatic-control sensor before the
         # external-load and capacity-protection adjustments below.
@@ -11143,6 +11572,10 @@ class ChargeDischargeController:
                 new_power, guarded, self.compute_active_target(),
             )
         new_power = guarded
+        if former_low is not None:
+            # After the guards: their feedforward floor may not flip a support
+            # charge into a discharge towards the former.
+            new_power = min(max(new_power, former_low), former_high)
 
         # ZERO-CROSS HOLD: a charge<->discharge flip must survive the actuator
         # settle window before it becomes a real opposite-direction command (see
@@ -11317,7 +11750,13 @@ class ChargeDischargeController:
             c.is_available for c in self.coordinators if can_take_setpoint(c)
         )
         all_at_min_soc = (len(discharge_available) == 0) and has_reachable
-        if all_at_min_soc and not self.grid_charging_active and sensor_actual > 0:
+        # Off-grid mode: the meter is the island's grid former, not a grid import.
+        if (
+            all_at_min_soc
+            and not self.grid_charging_active
+            and sensor_actual > 0
+            and not getattr(self, "offgrid_mode_enabled", False)
+        ):
             if self._is_grid_at_min_soc_discharge_window():
                 # Cycle cadence is now variable (event- and timer-driven), so integrate
                 # over the real elapsed time since the last accumulation instead of a
@@ -12588,6 +13027,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: list) -> bool:
     """Set up the entry; every battery coordinator created is added to ``opened``."""
     _async_register_services(hass)
+    from .chargers.websocket import async_register_charger_websocket
+
+    async_register_charger_websocket(hass)
     hass.data.setdefault(DOMAIN, {})
 
     # Entries saved by early transition builds could contain both horizons.
@@ -12848,6 +13290,20 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
     from .infra.external_loads import ExternalLoads
     controller._external_loads = ExternalLoads(hass, entry, controller)
 
+    # Managed EV chargers (docs/plans/ocpp-ev-charging). Absent key = feature
+    # off, so an entry without chargers runs exactly as before (EV-8). An
+    # offline charger never blocks setup.
+    if entry.data.get("chargers"):
+        from .chargers.setup import async_build_charger_drivers, check_duplicate_excluded
+        from .control.ev_charging import EVChargingManager
+
+        check_duplicate_excluded(hass, entry)
+
+        controller._ev_charging_mgr = EVChargingManager(
+            hass, entry, controller, await async_build_charger_drivers(hass, entry)
+        )
+        controller._external_loads.ev_manager = controller._ev_charging_mgr
+
     from .control.power_distribution import PowerDistribution
     controller._power_distribution = PowerDistribution(hass, entry, controller)
     controller._phase_power_limiter.update_manual_mode_warning(
@@ -12889,6 +13345,11 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
         controller._savings_tracker = SavingsTracker(hass, controller)
         await controller._savings_tracker.async_load()
 
+    # Directional battery flows for Home Assistant's Energy dashboard (no prices needed).
+    if has_batteries(entry.data):
+        controller._directional_energy = DirectionalEnergyTracker(hass, controller)
+        await controller._directional_energy.async_load()
+
     # Restore weekly charge completion state from previous session
     await controller._weekly_charge_mgr.load_state()
     await controller._charge_delay_mgr.load_state()
@@ -12900,8 +13361,10 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
     # before Daily Operation consumes them.  The dashboard is strictly a
     # read-only view and must never use a refresh to rebuild control state.
     startup_now = dt_util.now()
+    # The plan is the battery's: without one only the price source is used.
+    plans_battery = predictive_configured and has_batteries(entry.data)
     if (
-        predictive_configured
+        plans_battery
         and controller.predictive_charging_enabled
         and not controller.predictive_charging_overridden
     ):
@@ -12920,7 +13383,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
     # High-Price Sale must not sell from its own plan (#1000). True exactly
     # when that evaluation is scheduled below.
     controller._dp_startup_pending = bool(
-        predictive_configured
+        plans_battery
         and controller.predictive_charging_mode == PREDICTIVE_MODE_DYNAMIC_PRICING
         and controller.predictive_charging_enabled
         and not controller.predictive_charging_overridden
@@ -13124,7 +13587,8 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
                 if solar_profile.invalidate_if_configuration_changed():
                     tracker.start_solar_profile_backfill()
             if (
-                controller.predictive_charging_enabled
+                has_batteries(updated_entry.data)
+                and controller.predictive_charging_enabled
                 and not controller.predictive_charging_overridden
             ):
                 diagnostic_now = dt_util.now()
@@ -13182,6 +13646,9 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
 
     for _entity_id in async_remove_orphaned_entities(hass, entry):
         _LOGGER.info("Removed %s: its excluded device no longer exists", _entity_id)
+    # The last battery is gone: so is every entity that described or commanded one.
+    for _entity_id in remove_battery_entities(hass, entry):
+        _LOGGER.info("Removed %s: no batteries are configured", _entity_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -13220,7 +13687,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
 
     # Dynamic pricing: schedule daily evaluation at 00:05 and run startup catch-up
     if (
-        predictive_configured
+        plans_battery
         and controller.predictive_charging_mode == PREDICTIVE_MODE_DYNAMIC_PRICING
     ):
         async def _daily_pricing_evaluation(_now):
@@ -13300,6 +13767,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             controller._pricing_mgr.clear_curtailment_runtime("unload")
             controller._pricing_mgr.clear_negative_price_runtime("unload")
             controller._high_price_discharge_mgr.clear_runtime("unload")
+            ev_mgr = getattr(controller, "_ev_charging_mgr", None)
+            if ev_mgr is not None:
+                await ev_mgr.async_shutdown()
 
             mode_manager = getattr(controller, "_autonomous_mode_mgr", None)
             if mode_manager is not None:
@@ -13406,6 +13876,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         savings = getattr(controller, "_savings_tracker", None)
         if savings is not None:
             await _persist("savings", savings.async_save)
+
+        directional = getattr(controller, "_directional_energy", None)
+        if directional is not None:
+            await _persist("directional energy", directional.async_save)
 
         if controller:
             timeline = getattr(controller, "_daily_operation_timeline", None)

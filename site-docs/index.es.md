@@ -12,6 +12,8 @@ Omnibattery conecta baterías domésticas compatibles a Home Assistant para que 
 
 Comprueba [si tu batería exacta es compatible](compatibility.md) antes de instalar.
 
+**¿Sin batería?** Omnibattery también funciona solo con el sensor de red, para cargar un coche eléctrico con el excedente solar o en las horas más baratas: consulta [Cargador VE sin baterías](configuration/ev-chargers.md#without-batteries).
+
 ## Marcas compatibles de un vistazo
 
 | Marca | Cómo se conecta Omnibattery | Empieza aquí |
@@ -19,6 +21,7 @@ Comprueba [si tu batería exacta es compatible](compatibility.md) antes de insta
 | **AlphaESS SMILE / Zinvolt** | Modbus TCP | [Configuración de AlphaESS](configuration/batteries/alphaess.md) |
 | **Anker SOLIX Solarbank** | Modbus TCP | [Configuración de Anker SOLIX](configuration/batteries/anker.md) |
 | **APsystems EZHI** | API HTTP local | [Configuración de APsystems EZHI](configuration/batteries/apsystems-ezhi.md) |
+| **Dyness AquaVolt** | Modbus TCP a través de una pasarela RS485 | [Configuración de Dyness AquaVolt](configuration/batteries/dyness.md) |
 | **Hoymiles MS-A2 y HiBattery** | MQTT a través de Home Assistant | [Configuración MQTT de Hoymiles](configuration/batteries/hoymiles.md) |
 | **Huawei SUN2000 + LUNA2000** | Modbus TCP a través del inversor | [Configuración de Huawei](configuration/batteries/huawei.md) |
 | **Indevolt SolidFlex y PowerFlex** | API HTTP local | [Configuración de Indevolt](configuration/batteries/indevolt.md) |
@@ -97,4 +100,4 @@ El panel lateral se instala con la integración; no requiere otra tarjeta de Hom
 
 Si esta integración te resulta útil, puedes apoyar el proyecto:
 
-<a href="https://buymeacoffee.com/ffunes" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="40" width="145"></a>
+<a href="https://ko-fi.com/ffunes" target="_blank"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_dark.png" alt="Support me on Ko-fi" width="150"></a>

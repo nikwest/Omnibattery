@@ -43,7 +43,9 @@ These entities belong to **Omnibattery System** rather than one battery.
     | `system_soc`, `system_charge_power`, `system_discharge_power`, `system_battery_cell_power`, `system_total_energy`, `system_stored_energy` | Core system measurements |
     | `home_consumption`, `system_daily_home_energy`, `system_daily_grid_import_energy`, `system_daily_grid_export_energy`, `system_daily_grid_at_min_soc_energy` | Grid meter and controller available |
     | `system_daily_charging_energy`, `system_daily_discharging_energy` | Core aggregate energy |
+    | `grid_to_battery_energy`, `solar_to_battery_energy`, `battery_to_home_energy`, `battery_to_grid_energy`, `grid_to_battery_power`, `solar_to_battery_power`, `battery_to_home_power`, `battery_to_grid_power` | Directional system battery flows for Home Assistant's Energy dashboard |
     | `system_solar_power`, `system_daily_solar_energy` | Supported battery solar telemetry or configured solar source, as applicable |
+    | `offgrid_solar_ceiling` | A grid-forming battery is selected for off-grid meter mode |
     | `expected_home_consumption_profile`, `consumption_profile_capture` | Consumption learning available |
     | `balance_neto` | Hourly net balance configured |
 
@@ -78,8 +80,8 @@ These entities belong to **Omnibattery System** rather than one battery.
 
 ??? "System switches"
 
-    - Always available controller choices: `manual_mode`, `no_pd_mode`, `three_phase_protection`, `weekly_full_charge_enabled`, `vacation_mode`, `notify_modes`, `grid_import_window_15min` (Grid Import 15-min Window, see [Peak shaving](../features/peak-shaving.md#15-minute-window))
-    - Conditional features: `offgrid_mode`, `primary_feedforward`, `system_power_limits`, `predictive_charging`, `predictive_charging_notifications`, `notify_plan_info`, `notify_execution`, `min_soc_floor_enabled`, `charge_delay`, `delay_soc_setpoint_enabled`, `weekly_full_charge_delay`, `temp_charge_limit`, `temp_charge_limit_discharge`, `capacity_protection`, `hourly_balance`
+    - Always available controller choices: `manual_mode`, `no_pd_mode`, `three_phase_protection`, `weekly_full_charge_enabled`, `vacation_mode`, `notify_modes`, `notify_weekly_charge`, `grid_import_window_15min` (Grid Import 15-min Window, see [Peak shaving](../features/peak-shaving.md#15-minute-window))
+    - Conditional features: `offgrid_mode`, `primary_feedforward`, `system_power_limits`, `predictive_charging`, `predictive_charging_notifications`, `notify_plan_info`, `notify_plan_warning`, `notify_execution`, `notify_slot_confirmed`, `notify_predictive_off`, `notify_ev_plan`, `min_soc_floor_enabled`, `charge_delay`, `delay_soc_setpoint_enabled`, `weekly_full_charge_delay`, `temp_charge_limit`, `temp_charge_limit_discharge`, `capacity_protection`, `hourly_balance`
     - Pricing controls: `price_discharge_control`, `smart_predischarge`, `negative_price_charging`, `surplus_price_hold`
     - Generated controls: `time_slot` for each configured time slot; `excluded_device_enabled`, `excluded_device_solar_surplus`, `excluded_device_dynamic_power_control`, and `excluded_device_cover_home` for each applicable excluded device
     - External automation compatibility: `automation_charging_active`
@@ -91,9 +93,26 @@ These entities belong to **Omnibattery System** rather than one battery.
     | `pd_tuning_profile` | Controller available |
     | `weekly_full_charge_day` | Controller available |
     | `battery_phase` | Per battery, for phase assignment |
-    | `primary_battery`, `charge_priority` | More than one battery configured |
+    | `primary_battery`, `discharge_last_battery`, `charge_priority` | More than one battery configured |
+    | `observed_charge_priority` | An observed battery and at least one controlled battery |
     | `high_price_sale` | Dynamic Pricing predictive mode |
     | `reevaluate_dynamic_pricing` | Dynamic Pricing or Time Slot predictive mode |
+
+## Home Assistant Energy dashboard
+
+In Home Assistant 2026.12 and later, choose **Separately for grid, solar and home** in the Energy dashboard battery configuration and map each direction to its system entity:
+
+| Direction | Cumulative energy (`kWh`) | Live power (`W`, optional) |
+|---|---|---|
+| Grid → Battery | `sensor.omnibattery_grid_to_battery_energy` | `sensor.omnibattery_grid_to_battery_power` |
+| Solar → Battery | `sensor.omnibattery_solar_to_battery_energy` | `sensor.omnibattery_solar_to_battery_power` |
+| Battery → Home | `sensor.omnibattery_battery_to_home_energy` | `sensor.omnibattery_battery_to_home_power` |
+| Battery → Grid | `sensor.omnibattery_battery_to_grid_energy` | `sensor.omnibattery_battery_to_grid_power` |
+
+Limits:
+
+- **System level only**: these sensors aggregate every configured battery (including observed/read-only units); there are no per-battery directional entities.
+- **DC-coupled panels**: flows are measured at the batteries' AC port, so solar charging that enters a battery directly through its DC MPPT inputs does not cross the AC port and **Solar to Battery** reads low for that share.
 
 ## Battery devices
 

@@ -85,12 +85,14 @@ plugins:
             Huawei: Huawei
             Zonneplan Nexus (Solis): Zonneplan Nexus (Solis)
             APsystems EZHI: APsystems EZHI
+            Dyness AquaVolt: Dyness AquaVolt
             AlphaESS / Zinvolt: AlphaESS / Zinvolt
             Other: Otras
             Hoymiles MS-A2 setup: Instalación de Hoymiles MS-A2
             Time slots: Franjas horarias
             Large loads and EV chargers: Cargas grandes y cargadores VE
             Excluded devices: Dispositivos excluidos
+            Managed EV charger: Cargador VE gestionado
             Load exclusion: Exclusión de cargas
             Predictive charging: Carga predictiva
             Which mode should I choose?: ¿Qué modo elijo?
@@ -115,6 +117,7 @@ plugins:
             Battery savings: Ahorro de la batería
             Hardware and meters: Hardware y medidores
             Shelly Pro 3EM MQTT scripts: Scripts MQTT para Shelly Pro 3EM
+            Elfin EW11 gateway settings: Ajustes de la pasarela Elfin EW11
             Automations: Automatizaciones
             Blueprints: Blueprints
             Support: Soporte
@@ -134,7 +137,7 @@ extra:
     - icon: fontawesome/brands/github
       link: https://github.com/ffunes/omnibattery
     - icon: fontawesome/solid/mug-hot
-      link: https://buymeacoffee.com/ffunes
+      link: https://ko-fi.com/ffunes
   version:
     provider: mike
 
@@ -177,6 +180,7 @@ nav:
           - AlphaESS / Zinvolt: configuration/batteries/alphaess.md
           - Anker SOLIX: configuration/batteries/anker.md
           - APsystems EZHI: configuration/batteries/apsystems-ezhi.md
+          - Dyness AquaVolt: configuration/batteries/dyness.md
           - Hoymiles MQTT: configuration/batteries/hoymiles.md
           - Huawei: configuration/batteries/huawei.md
           - Indevolt: configuration/batteries/indevolt.md
@@ -191,6 +195,7 @@ nav:
       - Time slots: configuration/time-slots.md
       - Large loads and EV chargers:
           - Excluded devices: configuration/excluded-devices.md
+          - Managed EV charger: configuration/ev-chargers.md
           - Load exclusion: features/load-exclusion.md
       - Predictive charging:
           - Which mode should I choose?: configuration/predictive-charging/index.md
@@ -215,6 +220,7 @@ nav:
       - Battery savings: features/battery-savings.md
   - Hardware and meters:
       - Shelly Pro 3EM MQTT scripts: hardware/shelly-pro-3em-mqtt-script.md
+      - Elfin EW11 gateway settings: hardware/elfin-ew11.md
   - Automations:
       - Blueprints: automations/blueprints.md
   - Support:

@@ -1349,6 +1349,10 @@ class ConsumptionTracker:
             self._daily_grid_last_power_kw = None
             self.update_grid_window(local_now, None, None)
             return
+        # Off-grid mode means no grid: the alternate meter is the island's
+        # source (the grid-forming battery), never an import or an export.
+        if getattr(ctrl, "offgrid_mode_enabled", False):
+            grid_w = 0.0
         power_kw = grid_w / 1000.0
         now = monotonic()
         imported_kwh = 0.0
@@ -1643,7 +1647,9 @@ class ConsumptionTracker:
         # Mirrors the real-time logic in _excluded_devices_consumption_delta_kw():
         #   included_in_consumption=True  → device is in home sensor but battery skips it → subtract
         #   included_in_consumption=False → device not in home sensor but battery covers it → add
-        excluded_devices = self._config_entry.data.get("excluded_devices", [])
+        from ..chargers.setup import history_load_devices
+
+        excluded_devices = history_load_devices(self._config_entry.data, self._hass)
         for device in excluded_devices:
             if not device.get("enabled", True):
                 continue

@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .infra.clock import local_now
+from .no_battery import entities_for
 from .const import (
     DOMAIN,
     CONF_CAPACITY_PROTECTION_ENABLED,
@@ -25,6 +26,7 @@ from .energy import effective_round_trip_efficiency
 from .infra.coordinator import MarstekVenusDataUpdateCoordinator
 from .infra.entity_naming import english_entity_id, system_entity_id, SYSTEM_UNIQUE_ID_PREFIX
 from .pricing import shown_slot_purpose
+from .pricing.planned_load import planned_kwh
 from .solar_forecast import read_solar_forecast_kwh
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +38,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the binary sensor platform."""
+    from .chargers.entities import charger_entities
+
+    async_add_entities(charger_entities(hass, entry, "binary_sensor"))
     coordinators: list[MarstekVenusDataUpdateCoordinator] = hass.data[DOMAIN][entry.entry_id]["coordinators"]
     controller = hass.data[DOMAIN][entry.entry_id].get("controller")
     entities = []
@@ -69,7 +74,9 @@ async def async_setup_entry(
     if controller and CONF_ENABLE_TEMP_CHARGE_LIMIT in entry.data:
         entities.append(TemperatureChargeLimitStatusSensor(hass, entry, controller))
 
-    async_add_entities(entities)
+    # Without batteries only what talks about the grid, the house, the sun,
+    # the prices, the phases or the car (no_battery.py).
+    async_add_entities(entities_for(entry.data, entities))
 
 
 class MarstekVenusBinarySensor(CoordinatorEntity, BinarySensorEntity):
@@ -643,6 +650,7 @@ class PredictiveChargingStatusSensor(BinarySensorEntity):
         "energy_deadlines", "slot_energy_targets_kwh", "slot_deadlines",
         "decision_reason", "solar_forecast_periods",
         "energy_horizon_end", "overnight_consumption_kwh",
+        "planned_loads", "planned_loads_kwh",
     })
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, controller) -> None:
@@ -952,6 +960,22 @@ class PredictiveChargingStatusSensor(BinarySensorEntity):
                 )
             attrs["slot_energy_targets_kwh"] = targets
             attrs["slot_deadlines"] = deadlines
+
+        # The excluded devices' planned loads (evcc) the last plan reserved import for.
+        planned = [
+            load for load in getattr(self.controller, "_dp_planned_loads", None) or () if load.pieces
+        ]
+        if planned:
+            attrs["planned_loads"] = [
+                {
+                    "device": load.name,
+                    "start": load.pieces[0].start.isoformat(),
+                    "end": load.pieces[-1].end.isoformat(),
+                    "kwh": round(planned_kwh([load], load.pieces[0].start, load.pieces[-1].end), 3),
+                }
+                for load in planned
+            ]
+            attrs["planned_loads_kwh"] = round(sum(item["kwh"] for item in attrs["planned_loads"]), 3)
 
         # Keep the live remainder current even between pricing reevaluations.
         # This also gives legacy whole-day forecast sensors the same dashboard

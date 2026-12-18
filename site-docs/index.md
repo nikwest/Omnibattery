@@ -12,6 +12,8 @@ Omnibattery connects compatible home batteries to Home Assistant so they can fol
 
 Check [whether your exact battery is compatible](compatibility.md) before installing.
 
+**No battery?** Omnibattery also runs with only the grid sensor, to charge an electric car from solar surplus or in the cheapest hours: see [EV charger without batteries](configuration/ev-chargers.md#without-batteries).
+
 ## Supported brands at a glance
 
 | Brand | How Omnibattery connects | Start here |
@@ -19,6 +21,7 @@ Check [whether your exact battery is compatible](compatibility.md) before instal
 | **AlphaESS SMILE / Zinvolt** | Modbus TCP | [AlphaESS setup](configuration/batteries/alphaess.md) |
 | **Anker SOLIX Solarbank** | Modbus TCP | [Anker SOLIX setup](configuration/batteries/anker.md) |
 | **APsystems EZHI** | Local HTTP API | [APsystems EZHI setup](configuration/batteries/apsystems-ezhi.md) |
+| **Dyness AquaVolt** | Modbus TCP through an RS485 gateway | [Dyness AquaVolt setup](configuration/batteries/dyness.md) |
 | **Hoymiles MS-A2 and HiBattery** | MQTT through Home Assistant | [Hoymiles MQTT setup](configuration/batteries/hoymiles.md) |
 | **Huawei SUN2000 + LUNA2000** | Modbus TCP through the inverter | [Huawei setup](configuration/batteries/huawei.md) |
 | **Indevolt SolidFlex and PowerFlex** | Local HTTP API | [Indevolt setup](configuration/batteries/indevolt.md) |
@@ -97,4 +100,4 @@ The sidebar panel is installed with the integration; it does not require another
 
 If you find this integration useful, you can support the project:
 
-<a href="https://buymeacoffee.com/ffunes" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="40" width="145"></a>
+<a href="https://ko-fi.com/ffunes" target="_blank"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_dark.png" alt="Support me on Ko-fi" width="150"></a>

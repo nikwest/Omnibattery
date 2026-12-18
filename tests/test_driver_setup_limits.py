@@ -82,6 +82,8 @@ def _old_soc_selector_limits(brand, battery_version="v2"):
         min_lo, min_hi, min_default = 7, 50, 7
     elif brand == "alphaess":
         min_lo, min_hi, min_default = 10, 50, 10
+    elif brand == "dyness":
+        min_lo, min_hi, min_default = 5, 50, 20
     else:
         min_lo, min_hi, min_default = 12, 30, 12
         # fixed: plan section 8 T1.1: an unregistered brand is served by the Marstek driver.
@@ -117,6 +119,7 @@ TRAIT_TABLE = {
     "victron": ("required", (0, 30, 10)),
     "solis_nexus": ("required", (7, 50, 7)),
     "alphaess": ("none", (10, 50, 10)),
+    "dyness": ("required", (5, 50, 20)),
 }
 
 
