@@ -1,16 +1,21 @@
 # Changelog
 
-## [2.1.0b2]
+## [2.1.0b2] - 2026-12-20
 
 ### Added
 
 - **Directional battery energy and power sensors for Home Assistant's Energy dashboard**: eight cumulative kWh and live W system sensors split battery flows into grid-to-battery, solar-to-battery, battery-to-home, and battery-to-grid (#994).
 - **EnerPrice as export price provider**: pick it for the export curve with its Export price for external integrations sensor (EnerPrice 2.7.10 or later) (#1073).
+- **evcc's own charging plan** (#976): with ha-evcc's plan end, the planned load copies evcc's slots instead of estimating them; see the new *evcc* docs page.
+- **No-response battery shown on its card, with a retry button**: the battery card shows a *No response* chip with the minutes left while the battery is left out, and a *Retry* button next to it that puts it back at once. Also a `reset_non_responsive` button entity per controlled battery.
 
 ### Fixed
 
 - **No discharge between two grid charges at the same price** (#1075): a charging slot that reaches its target before it ends now keeps the battery for the rest of that slot instead of covering the house until the next one starts.
 - **Contracted power during a grid charge**: when stopping the charge is not enough, the battery now discharges the excess from 50 W over the limit (it took 200 W with the peak shaving reserve off), and a grid meter slower than 2 s no longer keeps that protection from starting.
+- **EV charger paused and resumed in a quarter planned at the minimum current** (#1077): with the mains above the charger's nominal voltage, Cheapest hours and the departure guarantee now keep the planned current.
+- **EV charger waits 60 s before resuming a charge it paused** (#1077): in every mode, so a car is never stopped and started in quick succession; the status shows *Waiting before resuming*. Pauses still happen at once.
+- **No rejected stop for an EV charger that is not charging**: a charge switch that already reads off gets no new stop while the car draws nothing. Zaptec rejected it, and five rejections in a row raised the *charger commands failing* Repair.
 
 ## [2.1.0b1] - 2026-12-15
 

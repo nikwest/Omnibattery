@@ -229,6 +229,8 @@ from .const import (
     FEEDFORWARD_COOLDOWN_S,
     FEEDFORWARD_PULSE_GUARD_S,
     PD_ZERO_CROSS_MIN_HOLD_S,
+    ENGAGE_CAP_GRACE_S,
+    ENGAGE_STARTED_W,
     SLOW_SENSOR_WARNING_INTERVAL_S,
     MAX_SENSOR_STALE_S,
     MAIN_SENSOR_DEAD_S,
@@ -858,6 +860,10 @@ class ChargeDischargeController:
         # requests the opposite charge/discharge direction; the flip is clamped to
         # 0 until the request persists past the actuator settle window.
         self._zero_cross_since = None
+        # Direction of the standing order and when it entered it, for
+        # _cap_until_started.
+        self._order_sign = 0
+        self._order_sign_since = None
         # True when this cycle's 0 W request came from the direction hysteresis
         # suppressing a flip (not from a real idle decision): the armed
         # zero-cross timer must survive it (#849).
@@ -10143,6 +10149,47 @@ class ChargeDischargeController:
 
         return held_power
 
+    def _cap_until_started(self, new_power, error):
+        """While the battery has not started, the PD order may not grow past the demand.
+
+        A Zendure 2400 AC+ sent from idle to charge reads 0 W for 10-18 s before
+        it starts. The incremental law integrates the export all that time and
+        winds the order up to the rating; the battery then starts at it against a
+        few hundred watts of surplus, the import kicks the order back to idle,
+        and the next start is slow again: a cycle every ~20 s. Capped at the
+        deadbeat value (measured - error, the feedforward's order) it can still
+        grow to the real demand, only not past it. Not before ENGAGE_CAP_GRACE_S:
+        a battery that starts normally has not shown power yet on lagging
+        telemetry, and capping it then only slowed it.
+
+        shortcut: the fleet's summed power decides, so one battery still
+        starting next to another already delivering is not capped; track
+        batteries one by one if a mixed fleet shows the cycle.
+        """
+        sign = (self.previous_power > 0) - (self.previous_power < 0)
+        if sign != getattr(self, "_order_sign", 0):
+            self._order_sign = sign
+            self._order_sign_since = dt_util.utcnow()
+        if sign == 0 or (new_power > 0) - (new_power < 0) != sign:
+            return new_power
+        age_s = (dt_util.utcnow() - self._order_sign_since).total_seconds()
+        if not ENGAGE_CAP_GRACE_S <= age_s < DISCHARGE_ENGAGE_GRACE_S:
+            return new_power
+        measured = self._measured_battery_power()
+        if measured is None or sign * measured >= min(
+            ENGAGE_STARTED_W, 0.5 * abs(self.previous_power)
+        ):
+            return new_power
+        deadbeat = measured - error
+        capped = min(new_power, max(deadbeat, 0.0)) if sign > 0 else max(new_power, min(deadbeat, 0.0))
+        if capped != new_power:
+            _LOGGER.debug(
+                "PD: battery not started (%.0fW measured %.1fs after the order), "
+                "capping %.0fW at the demand %.0fW",
+                measured, age_s, new_power, capped,
+            )
+        return capped
+
     def _apply_zero_cross_hold(self, new_power, error, stale_recalc=False):
         """ZERO-CROSS HOLD (direction-flip dwell).
 
@@ -11547,6 +11594,17 @@ class ChargeDischargeController:
             new_power = self._compute_pd_new_power(
                 error, sensor_elapsed_s, stale_safety_recalc
             )
+            # The meter says which way the order may move, and the derivative
+            # does not push it the other way: with one direction blocked the
+            # base sits at 0, and a load switching off ordered a grid charge
+            # mid-import, a surplus dropping a discharge into the export (#633).
+            # Not for the deadbeat orders above: they follow the measured power,
+            # and held back here a feedforward spent its one shot.
+            if error > 0:
+                new_power = min(new_power, max(self.previous_power, 0.0))
+            elif error < 0:
+                new_power = max(new_power, min(self.previous_power, 0.0))
+            new_power = ChargeDischargeController._cap_until_started(self, new_power, error)
         if charging > 0:
             # Neither the derivative nor a battery still ramping may carry the
             # command past what the meter asks to discharge: beyond it lies the
@@ -11939,9 +11997,14 @@ class ChargeDischargeController:
                 _LOGGER.debug("ChargeDischargeController: PD state updated - previous_error=%.1fW, error_sign=%d, output_sign=%d",
                              self.previous_error, self.last_error_sign, self.last_output_sign)
         else:
-            # Controller is paused by restrictions - DO NOT update error tracking
+            # Controller is paused by restrictions - DO NOT update oscillation tracking
             # This prevents false oscillation detection from natural load fluctuations
             self._set_pd_blocked(True)
+            # The order is 0 here, so the derivative restarts with it: a frozen
+            # previous_error kept feeding D the same old step, and the first
+            # real export released it as a charge several times its size (#633).
+            self.previous_error = error
+            self.derivative_filtered = 0.0
             if DEBUG_CONTROL_LOOP_DETAIL:
                 _LOGGER.debug("ChargeDischargeController: PD state FROZEN (restricted) - error tracking paused to prevent false oscillation warnings")
         
@@ -13004,6 +13067,30 @@ async def _setup_batteries_per_link(batteries, setup_battery):
     return [ready[i] for i in sorted(ready)]
 
 
+def _setup_evcc_plan_reader(hass: HomeAssistant, entry: ConfigEntry, external_loads) -> None:
+    """Poll evcc's own plans when a planned end is an entity of ha-evcc.
+
+    Checked on each poll, not once: ha-evcc may load after Omnibattery.
+    """
+    from .infra.evcc_plan import POLL_INTERVAL, EvccPlanReader, is_evcc_entity
+
+    ends = [
+        device.get("planned_end_sensor")
+        for device in entry.data.get("excluded_devices", [])
+        if device.get("planned_end_sensor")
+    ]
+    if not ends:
+        return
+    reader = EvccPlanReader(hass)
+    external_loads.evcc_plans = reader
+
+    async def _poll(_now=None) -> None:
+        await reader.async_refresh([end for end in ends if is_evcc_entity(hass, end)])
+
+    entry.async_on_unload(async_track_time_interval(hass, _poll, POLL_INTERVAL))
+    entry.async_create_background_task(hass, _poll(), "omnibattery_evcc_plan")
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Omnibattery from a config entry.
 
@@ -13289,6 +13376,7 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
 
     from .infra.external_loads import ExternalLoads
     controller._external_loads = ExternalLoads(hass, entry, controller)
+    _setup_evcc_plan_reader(hass, entry, controller._external_loads)
 
     # Managed EV chargers (docs/plans/ocpp-ev-charging). Absent key = feature
     # off, so an entry without chargers runs exactly as before (EV-8). An
