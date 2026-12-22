@@ -60,7 +60,7 @@ BATTERY_DC_POWER_KEY = "battery_dc_power"
 
 # Power the unit meters at its own AC port, independent of ``battery_power``:
 # +out to the house/grid, -in (Anker 10208, #706). Only the efficiency sensor
-# reads it.
+# and the efficiency per power level read it.
 AC_PORT_POWER_KEY = "ac_port_power"
 
 # --- canonical keys ----------------------------------------------------------
@@ -451,6 +451,12 @@ class DriverCapabilities:
     # AC_PORT_POWER_KEY with independent PV, ``ac_power`` without (#1010).
     ac_port_metered: bool = False
 
+    # True if the driver publishes the AC port and the cells separately:
+    # ``battery_dc_power`` when published, else ``battery_power``. Turns on the
+    # efficiency per power level in the diagnostics, which marks the readings
+    # that cannot be true. Checked on hardware: Venus E v3 and Zendure.
+    dc_power_measured: bool = False
+
     # Approximate physical response time (seconds) after issuing a setpoint. The
     # zero-cross guard uses it to avoid commanding the opposite direction while
     # the previous command is still taking effect. Readback freshness is declared
@@ -756,7 +762,9 @@ class BatteryDriver(ABC):
     DEFAULT_MODEL: str = ""     # device registry model when ``model_label`` is None
     # Config keys of this brand to redact from diagnostics. The generic keys
     # live here; ``registry.redact_keys()`` unions every registered class.
-    REDACT_KEYS: frozenset[str] = frozenset({"host", "serial", "ip_address", "mac"})
+    REDACT_KEYS: frozenset[str] = frozenset(
+        {"host", "serial", "ip_address", "mac", "mac_address"}
+    )
 
     TRAITS: DriverTraits = DriverTraits()
     # Config flow steps of this brand. ``None`` = no steps are generated for the

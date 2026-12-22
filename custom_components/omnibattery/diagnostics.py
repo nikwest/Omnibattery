@@ -416,6 +416,14 @@ def _curtailment_info(controller) -> dict[str, object]:
     }
 
 
+def _telemetry_info(coordinator) -> dict[str, Any]:
+    """Last known readings, without the identifiers among them."""
+    data = _json_safe(coordinator.data or {})
+    # Per-pack serials have numbered keys (pack1_sn, pack1_serial_number).
+    serials = {key for key in data if key.endswith(("_sn", "_serial_number"))}
+    return async_redact_data(data, TO_REDACT | serials)
+
+
 def _driver_info(coordinator) -> dict[str, Any]:
     """Static driver traits (no host/serial, which are identifiers)."""
     driver = coordinator.driver
@@ -425,6 +433,35 @@ def _driver_info(coordinator) -> dict[str, Any]:
         "model_label": driver.model_label,
         "capabilities": asdict(caps) if is_dataclass(caps) else str(caps),
     }
+
+
+def _power_profile_info(controller, coordinator) -> dict[str, Any]:
+    """Measured efficiency per power level, with what is needed to compare units."""
+    profile = getattr(controller, "_power_profile", None)
+    if profile is None or not coordinator.capabilities.dc_power_measured:
+        return {}
+    data = coordinator.data or {}
+    return _json_safe({
+        "firmware": coordinator.driver.software_version(data) or data.get("ems_version"),
+        "max_charge_power_w": coordinator.max_charge_power,
+        "max_discharge_power_w": coordinator.max_discharge_power,
+        **profile.diagnostics(coordinator.device_key),
+    })
+
+
+def _power_timing_info(controller, coordinator) -> dict[str, Any]:
+    """Measured response times, next to the ones the driver declares."""
+    timing = getattr(controller, "_power_timing", None)
+    if timing is None or not can_take_setpoint(coordinator):
+        return {}
+    caps = coordinator.capabilities
+    return _json_safe({
+        "declared": {
+            key: getattr(caps, key)
+            for key in ("actuator_latency_s", "readback_latency_s", "engage_grace_s")
+        },
+        **timing.diagnostics(coordinator.device_key),
+    })
 
 
 def _tracker_info(controller, coordinator) -> dict[str, Any]:
@@ -888,8 +925,12 @@ async def async_get_config_entry_diagnostics(
     batteries = [
         {
             "health": coord.health_snapshot(),
+            # Last known values; health.last_update_times says how old they are.
+            "telemetry": _telemetry_info(coord),
             "driver": _driver_info(coord),
             "tracker": _tracker_info(controller, coord),
+            "power_profile": _power_profile_info(controller, coord),
+            "power_timing": _power_timing_info(controller, coord),
             "runtime": {
                 "battery_manual_mode_enabled": bool(
                     getattr(coord, "battery_manual_mode_enabled", False)
