@@ -20,7 +20,7 @@
     },
     "excluded_device_ev_type": {
       "title": "Mark your EV charger among excluded devices",
-      "description": "The new energy-flow diagram (switch it on with the button in the flow card header) draws EV chargers on their own cable, next to the car. Omnibattery cannot tell which excluded device is the EV charger, so until you mark it, its power is shown on the other excluded-devices cable (the outdoor unit) and the EV cable stays empty. Open Options → Excluded devices and save your devices again, ticking \"EV charger\" on the charger (leave it unticked on the others). This only affects how the diagram is drawn, not battery control. The notice disappears once the devices have been saved."
+      "description": "The new energy-flow diagram (switch it on with the button in the flow card header) draws EV chargers on their own cable, next to the car. Omnibattery cannot tell which excluded device is the EV charger, so until you mark it, its power is shown on the other excluded-devices cable (the outdoor unit) and the EV cable stays empty. Open Options → Excluded devices and save your devices again, ticking \"EV charger\" on the charger (leave it unticked on the others). This only affects what the dashboard shows, not battery control. The notice disappears once the devices have been saved."
     },
     "battery_not_delivering": {
       "title": "Battery {battery} is not delivering power",
@@ -405,7 +405,8 @@
           "battery_phase": "Physical battery phase",
           "dc_pv_connected": "Solar panels are connected directly to this battery",
           "track_mac": "Re-find this battery by its MAC address if its IP address changes",
-          "mac": "MAC Address"
+          "mac": "MAC Address",
+          "read_only": "Read-only (monitor only)"
         },
         "data_description": {
           "max_charge_power": "Maximum power allowed to charge the battery",
@@ -418,7 +419,8 @@
           "battery_phase": "Physical AC phase (L1/L2/L3) where this battery is wired, or Unassigned when it is outside the protected phase layout. An unassigned battery is outside the three-phase envelope and continues normal automatic operation.",
           "dc_pv_connected": "Venus A/D only. Enable this when solar panels are wired to the battery's MPPT inputs. Disable it when those inputs are unused so battery power remains based on AC power without adding MPPT production.",
           "track_mac": "The MAC address is the battery's permanent hardware address: unlike the IP address above, it never changes. Home Assistant uses it to find the battery again and update the IP address by itself. Behind a Wi-Fi-to-LAN bridge or a powerline adapter the address you see is the adapter's own, shared with everything behind it, so tracking only works while a single battery sits behind that adapter.",
-          "mac": "Permanent hardware address of the interface the battery uses on your network. Take it from your router's device list: a battery can report a different MAC than the one its wired interface actually uses. Filled in automatically when Home Assistant's DHCP cache is available."
+          "mac": "Permanent hardware address of the interface the battery uses on your network. Take it from your router's device list: a battery can report a different MAC than the one its wired interface actually uses. Filled in automatically when Home Assistant's DHCP cache is available.",
+          "read_only": "Omnibattery reads this battery and never sends it a command: its own app or integration keeps running it. It is shown and counted in the home consumption, but left out of the power sharing, the plans and the savings. The limits below are not sent to the battery."
         }
       },
       "time_slots": {
@@ -525,7 +527,7 @@
           "dynamic_power_control": "Device has dynamic power control",
           "cover_home_when_active": "Cover home while device is active",
           "ev_charger_no_telemetry": "EV charger without power telemetry",
-          "is_ev_charger": "EV charger (flow diagram only)",
+          "is_ev_charger": "EV charger (dashboard only)",
           "remaining_demand_sensor": "Expected remaining demand (kWh)",
           "remaining_demand_presence_sensor": "Presence entity for the remaining demand (optional)",
           "planned_end_sensor": "End of the planned load (optional)",
@@ -539,7 +541,7 @@
           "dynamic_power_control": "Enable for devices that automatically adjust their own demand from the grid meter, such as a solar-surplus wallbox. If an activity sensor is configured, Omnibattery yields before power appears; otherwise it reacts to the power sensor. It then uses genuine leftover export.",
           "cover_home_when_active": "Requires Solar Surplus and a solar-production sensor. The battery may cover the home's own load while this device is active; only the device's grid share stays excluded.",
           "ev_charger_no_telemetry": "✓ CHECKED = Use the Activity / EV charging sensor instead of numeric power telemetry. Existing configurations that placed this state sensor in Device power sensor continue to work. When charging is detected, the battery pauses for 5 minutes; afterwards it may only charge from solar surplus and never discharges for the EV.",
-          "is_ev_charger": "Tick it if this device is an electric-vehicle charger. It is used only by the animated energy-flow diagram, to draw the device on the EV charger cable instead of the excluded-devices cable. It does not change how the battery manages the device.",
+          "is_ev_charger": "Tick it if this device is an electric-vehicle charger. Only the dashboard uses it: the animated energy-flow diagram draws the device on the EV charger cable instead of the excluded-devices cable, and the Energy today card shows how much it used. It does not change how the battery manages the device.",
           "remaining_demand_sensor": "Optional. Sensor reporting the energy (kWh) this device still expects to consume today, for example sensor.evcc_[loadpoint]_charge_remaining_energy. Predictive charging then reserves that much of the remaining solar forecast for the device instead of assuming the battery receives it. Only used when 'Consumption is included in home consumption sensor' is checked. Devices marked 'EV charger without power telemetry' are skipped: their energy is already inside the consumption forecast, so reserving it would count it twice. When End of the planned load is set, it is also the energy of that charge.",
           "remaining_demand_presence_sensor": "Only count the expected remaining demand while this entity reports the device as present: on, true, home, connected, plugged or present. Leave empty to always count it. Point it at your charger's connected entity when the upstream keeps reporting a demand with nothing plugged in: evcc reports the energy to the vehicle's SOC target whether or not a car is there, and reserving solar for an absent car takes it from the battery for nothing. An unavailable or unknown entity counts as absent, so a broken sensor stops reserving rather than reserving for a device that may not be there.",
           "planned_end_sensor": "Date and time entity with the moment this device plans to have finished drawing from the grid, for example sensor.evcc_[loadpoint]_plan_projected_end. Predictive charging assumes the device draws its Expected remaining demand in the cheapest hours between now and that moment, keeps that share of Maximum grid import free in those hours and charges the battery before or after, by price. With an evcc entity (ha-evcc integration) it copies evcc's own slots and power instead and needs nothing else. Otherwise it needs Expected remaining demand and Maximum charging power. Leave empty to keep today's behaviour.",
@@ -1246,9 +1248,10 @@
       },
       "batteries": {
         "title": "Batteries",
-        "description": "Add or modify batteries, or remove a specific one.",
+        "description": "Add a battery without going through the ones you have, change their number or settings, or remove a specific one.",
         "menu_options": {
-          "battery_count": "Add / modify batteries",
+          "add_battery": "Add a battery",
+          "battery_count": "Change the number of batteries or their settings",
           "remove_battery": "Remove a battery"
         }
       },
@@ -1379,7 +1382,8 @@
           "battery_phase": "Physical battery phase",
           "dc_pv_connected": "Solar panels are connected directly to this battery",
           "track_mac": "Re-find this battery by its MAC address if its IP address changes",
-          "mac": "MAC Address"
+          "mac": "MAC Address",
+          "read_only": "Read-only (monitor only)"
         },
         "data_description": {
           "max_charge_power": "Maximum power allowed to charge the battery",
@@ -1392,7 +1396,8 @@
           "battery_phase": "Physical AC phase (L1/L2/L3) where this battery is wired, or Unassigned when it is outside the protected phase layout. An unassigned battery is outside the three-phase envelope and continues normal automatic operation.",
           "dc_pv_connected": "Venus A/D only. Enable this when solar panels are wired to the battery's MPPT inputs. Disable it when those inputs are unused so battery power remains based on AC power without adding MPPT production.",
           "track_mac": "The MAC address is the battery's permanent hardware address: unlike the IP address above, it never changes. Home Assistant uses it to find the battery again and update the IP address by itself. Behind a Wi-Fi-to-LAN bridge or a powerline adapter the address you see is the adapter's own, shared with everything behind it, so tracking only works while a single battery sits behind that adapter.",
-          "mac": "Permanent hardware address of the interface the battery uses on your network. Take it from your router's device list: a battery can report a different MAC than the one its wired interface actually uses. Filled in automatically when Home Assistant's DHCP cache is available."
+          "mac": "Permanent hardware address of the interface the battery uses on your network. Take it from your router's device list: a battery can report a different MAC than the one its wired interface actually uses. Filled in automatically when Home Assistant's DHCP cache is available.",
+          "read_only": "Omnibattery reads this battery and never sends it a command: its own app or integration keeps running it. It is shown and counted in the home consumption, but left out of the power sharing, the plans and the savings. The limits below are not sent to the battery."
         }
       },
       "time_slots": {
@@ -1500,7 +1505,7 @@
           "dynamic_power_control": "Device has dynamic power control",
           "cover_home_when_active": "Cover home while device is active",
           "ev_charger_no_telemetry": "EV charger without power telemetry",
-          "is_ev_charger": "EV charger (flow diagram only)",
+          "is_ev_charger": "EV charger (dashboard only)",
           "remaining_demand_sensor": "Expected remaining demand (kWh)",
           "remaining_demand_presence_sensor": "Presence entity for the remaining demand (optional)",
           "planned_end_sensor": "End of the planned load (optional)",
@@ -1515,7 +1520,7 @@
           "dynamic_power_control": "Enable for devices that automatically adjust their own demand from the grid meter, such as a solar-surplus wallbox. If an activity sensor is configured, Omnibattery yields before power appears; otherwise it reacts to the power sensor. It then uses genuine leftover export.",
           "cover_home_when_active": "Requires Solar Surplus and a solar-production sensor. The battery may cover the home's own load while this device is active; only the device's grid share stays excluded.",
           "ev_charger_no_telemetry": "✓ CHECKED = Use the Activity / EV charging sensor instead of numeric power telemetry. Existing configurations that placed this state sensor in Device power sensor continue to work. When charging is detected, the battery pauses for 5 minutes; afterwards it may only charge from solar surplus and never discharges for the EV.",
-          "is_ev_charger": "Tick it if this device is an electric-vehicle charger. It is used only by the animated energy-flow diagram, to draw the device on the EV charger cable instead of the excluded-devices cable. It does not change how the battery manages the device.",
+          "is_ev_charger": "Tick it if this device is an electric-vehicle charger. Only the dashboard uses it: the animated energy-flow diagram draws the device on the EV charger cable instead of the excluded-devices cable, and the Energy today card shows how much it used. It does not change how the battery manages the device.",
           "remaining_demand_sensor": "Optional. Sensor reporting the energy (kWh) this device still expects to consume today, for example sensor.evcc_[loadpoint]_charge_remaining_energy. Predictive charging then reserves that much of the remaining solar forecast for the device instead of assuming the battery receives it. Only used when 'Consumption is included in home consumption sensor' is checked. Devices marked 'EV charger without power telemetry' are skipped: their energy is already inside the consumption forecast, so reserving it would count it twice. When End of the planned load is set, it is also the energy of that charge.",
           "remaining_demand_presence_sensor": "Only count the expected remaining demand while this entity reports the device as present: on, true, home, connected, plugged or present. Leave empty to always count it. Point it at your charger's connected entity when the upstream keeps reporting a demand with nothing plugged in: evcc reports the energy to the vehicle's SOC target whether or not a car is there, and reserving solar for an absent car takes it from the battery for nothing. An unavailable or unknown entity counts as absent, so a broken sensor stops reserving rather than reserving for a device that may not be there.",
           "planned_end_sensor": "Date and time entity with the moment this device plans to have finished drawing from the grid, for example sensor.evcc_[loadpoint]_plan_projected_end. Predictive charging assumes the device draws its Expected remaining demand in the cheapest hours between now and that moment, keeps that share of Maximum grid import free in those hours and charges the battery before or after, by price. With an evcc entity (ha-evcc integration) it copies evcc's own slots and power instead and needs nothing else. Otherwise it needs Expected remaining demand and Maximum charging power. Leave empty to keep today's behaviour.",
@@ -2335,6 +2340,9 @@
       "battery_manual_mode": {
         "name": "Manual Battery Control"
       },
+      "battery_read_only": {
+        "name": "Read-only"
+      },
       "full_charge_voltage_taper": {
         "name": "100% Charge Voltage Taper"
       },
@@ -2496,6 +2504,9 @@
       },
       "system_daily_home_energy": {
         "name": "Daily Home Consumption"
+      },
+      "system_daily_ev_charger_energy": {
+        "name": "Daily EV Charger Consumption"
       },
       "expected_home_consumption_profile": {
         "name": "Expected Home Consumption Profile"
@@ -3907,6 +3918,9 @@
     "exclude_days_too_old": {
       "message": "Consumption learning only keeps the last {days} days, so an older day can no longer be excluded."
     },
+    "extra_consumption_past": {
+      "message": "That time has already passed."
+    },
     "manual_control_required": {
       "message": "{battery} is under automatic control, so Force Mode and the charge/discharge setpoints are rewritten every control cycle. Enable Manual Mode (system-wide or for this battery) before commanding it directly."
     },
@@ -3935,6 +3949,28 @@
         "end_date": {
           "name": "End date",
           "description": "Last local day to exclude. Defaults to the start date, excluding a single day."
+        }
+      }
+    },
+    "set_extra_consumption": {
+      "name": "Set extra consumption",
+      "description": "Adds energy to the expected home consumption of one day, for example when guests are coming. The charging plan is recalculated with it, so set it before the cheap hours end. Consumption learning keeps using the real consumption.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Local day with the extra consumption. Each day holds one value: setting it again replaces it."
+        },
+        "energy_kwh": {
+          "name": "Extra energy",
+          "description": "Only the energy on top of the usual consumption. 0 removes that day's extra."
+        },
+        "start_time": {
+          "name": "Start time",
+          "description": "When the extra consumption starts. Defaults to the start of the day, or to now if the day is today."
+        },
+        "end_time": {
+          "name": "End time",
+          "description": "When the extra consumption ends. Defaults to the end of the day. A time earlier than the start is taken as the next day."
         }
       }
     },

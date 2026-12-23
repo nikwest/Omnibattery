@@ -272,6 +272,9 @@ CONF_BATTERY_MANUAL_MODE_ENABLED = "battery_manual_mode_enabled"
 # "manual"). Unrelated to the manual ownership above: that one hands a battery
 # that does take setpoints to the user.
 CONF_AUTONOMOUS_REQUESTED_MODE = "autonomous_requested_mode"
+# Per battery: Omnibattery reads it and never writes to it (its own app or
+# integration runs it). Absent = False.
+CONF_BATTERY_READ_ONLY = "read_only"
 CONF_PREDICTIVE_CHARGING_OVERRIDDEN = "predictive_charging_overridden"
 CONF_WEEKLY_FULL_CHARGE_DAY = "weekly_full_charge_day"
 CONF_ENABLE_WEEKLY_FULL_CHARGE_DELAY = "enable_weekly_full_charge_delay"
@@ -403,6 +406,9 @@ PD_ZERO_CROSS_MIN_HOLD_S = 5.0
 # telemetry, and capping it there only slowed it. See _cap_until_started.
 ENGAGE_CAP_GRACE_S = 3.0
 ENGAGE_STARTED_W = 50.0
+# Longest wait, around a start, for the reading of the batteries beside it to
+# match their order (a Venus v3 is read every 2-4 s).
+START_READING_MAX_S = 10.0
 
 # A grid-power sensor at or above this interval is slow enough to warrant setup
 # guidance and a Repairs warning. Slow sensors remain supported: their latest

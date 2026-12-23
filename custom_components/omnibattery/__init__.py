@@ -232,6 +232,7 @@ from .const import (
     PD_ZERO_CROSS_MIN_HOLD_S,
     ENGAGE_CAP_GRACE_S,
     ENGAGE_STARTED_W,
+    START_READING_MAX_S,
     SLOW_SENSOR_WARNING_INTERVAL_S,
     MAX_SENSOR_STALE_S,
     MAIN_SENSOR_DEAD_S,
@@ -266,6 +267,7 @@ from .drivers.base import (
     can_take_setpoint,
     has_connected_mppt_pv,
     is_observed,
+    is_read_only,
     mppt_power_keys,
     supports_nom_mode,
 )
@@ -277,6 +279,7 @@ from .infra.coordinator import MarstekVenusDataUpdateCoordinator
 from .infra.mac_tracking import publishable_macs
 from .infra.device_lookup import get_entry_device
 from .no_battery import has_batteries, remove_battery_entities
+from .infra.read_only import remove_read_only_controls, remove_unused_priority_select
 from .notifications import HEALTH, async_dismiss, async_notify, load_categories, text
 from .tracking.hourly_balance import HourlyBalanceManager
 from .tracking.power_profile import PowerProfile
@@ -295,6 +298,7 @@ from .tracking.daily_timeline import (
     CONTEXT_DYNAMIC_PRICE,
     CONTEXT_HOURLY_BALANCE,
     CONTEXT_BATTERY_HOLD,
+    CONTEXT_BATTERY_SALE,
     CONTEXT_NONE,
     CONTEXT_REALTIME_PRICE,
     CONTEXT_SETPOINT,
@@ -342,6 +346,10 @@ _DAILY_OPERATION_GRID_CHARGE_ENERGY_KWH = 0.05  # 50 Wh
 # "battery held" cells); the others stop the battery for another reason.
 _DAILY_OPERATION_HOLD_SOURCES = frozenset(
     {"time_slot_floor_hold", "weekly_refill_hold", "weekly_full_hold", "price_reserve"}
+)
+# Setpoint overrides that export battery energy on purpose (its "sale" cells).
+_DAILY_OPERATION_SALE_SOURCES = frozenset(
+    {"high_price_discharge", "curtailment_predischarge"}
 )
 from .solar_forecast import (
     SolarForecastInput,
@@ -436,7 +444,7 @@ def _excluded_devices_panel_config(data: dict, ent_reg) -> list[dict]:
 
 
 def _check_ev_charger_type_notice(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Ask once to mark EV chargers among excluded devices (flow diagram only).
+    """Ask once to mark EV chargers among excluded devices (dashboard only).
 
     Devices saved before the field existed lack the key; re-saving the excluded
     devices in the options flow writes it (True or False) and clears the issue.
@@ -1170,6 +1178,9 @@ class ChargeDischargeController:
         self._daily_solar_energy_date = None
         self._daily_home_energy_kwh = 0.0
         self._daily_home_energy_date = None
+        # EV chargers' energy today (kWh), from their own power sensors; reset
+        # with the home total. Surfaced as system_daily_ev_charger_energy.
+        self._daily_ev_energy_kwh = 0.0
         # Exact daily grid import/export (kWh), sign-split from the net consumption
         # meter (+import / -export). Surfaced as system_daily_grid_import_energy /
         # system_daily_grid_export_energy. Shared reset date (one source sensor).
@@ -2155,6 +2166,19 @@ class ChargeDischargeController:
         ):
             context_mask |= CONTEXT_BATTERY_HOLD
 
+        # Discharging under an order to export. The sample that crosses into a
+        # quarter still carries the last quarter's order, so it marks nothing.
+        overrides = getattr(self, "_setpoint_overrides", None) or {}
+        source = max(overrides, key=lambda key: overrides[key][0], default=None)
+        if (
+            action_mask & ACTION_DISCHARGE
+            and source in _DAILY_OPERATION_SALE_SOURCES
+            and overrides[source][1] < 0.0
+            and not getattr(self, "manual_mode_enabled", False)
+            and now.minute % 15 * 60 + now.second >= sample_duration_s
+        ):
+            context_mask |= CONTEXT_BATTERY_SALE
+
         weekly_charge_bypasses_delay = (
             ChargeDischargeController._daily_operation_weekly_delay_bypass(self)
         )
@@ -2631,9 +2655,74 @@ class ChargeDischargeController:
                 ),
             )
         )
-        return ChargeDischargeController._daily_operation_plan_overlay(
-            self, dto, now, battery_inputs
+        return ChargeDischargeController._daily_operation_mark_sales(
+            self,
+            ChargeDischargeController._daily_operation_plan_overlay(
+                self, dto, now, battery_inputs
+            ),
         )
+
+    def _daily_operation_mark_sales(
+        self, dto: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Mark the quarters in which the plan exports battery energy on purpose.
+
+        High-Price Sale and Smart Pre-Discharge, each from the optimizer's
+        orders or, where it gives none, from the module's own plan (the
+        surplus-only sale; pre-discharge without export prices).
+        """
+        if not dto or getattr(
+            self, "predictive_charging_mode", None
+        ) != PREDICTIVE_MODE_DYNAMIC_PRICING:
+            return dto
+        from .pricing.curtailment import EXPORT_MODE_SELF_CONSUMPTION
+
+        try:
+            sales: Any = ()
+            room: Any = {}
+            windows: list[tuple[datetime, datetime]] = []
+            if self._high_price_discharge_mgr.feature_enabled():
+                sales = getattr(self, "_dp_plan_sales", None)
+                if sales is None:
+                    sales = ()
+                    own = self._high_price_discharge_mgr.plan
+                    windows += [(a.start, a.end) for a in getattr(own, "allocations", ())]
+            if self._pricing_mgr._smart_predischarge_enabled():
+                orders = self._pricing_mgr._plan_room()
+                if orders is not None:
+                    room = orders.orders
+                elif self._pricing_mgr._curtailment_export_settings()[0] != EXPORT_MODE_SELF_CONSUMPTION:
+                    own = self._curtailment_plan
+                    windows += [
+                        (s.start, s.end)
+                        for s in getattr(own, "selected_discharge_slots", ())
+                        if s.export_allowed
+                    ]
+            previous = 0.0
+            for start, end, _solar, _house, delta, _sun in self._dp_eval_rows or ():
+                # Only while the battery gives energy: a sale can run on the
+                # sun alone, and making room stops at the slot's level.
+                if delta < previous - 1e-6 and (
+                    any(s.start <= start < s.end for s in sales)
+                    or any(
+                        s.start <= start < s.end and previous > level + 1e-6
+                        for s, (_kw, level) in room.items()
+                    )
+                ):
+                    windows.append((start, end))
+                previous = delta
+            # Every clock here is local wall time, some of them naive.
+            spans = [(a.replace(tzinfo=None), b.replace(tzinfo=None)) for a, b in windows]
+            for item in (*dto["intervals"], *dto["extended_intervals"]):
+                end = item["end"].replace(tzinfo=None)
+                # A held battery sells nothing: the sale's own guard stops it.
+                if not item["context_mask"] & CONTEXT_BATTERY_HOLD and any(
+                    a < end <= b for a, b in spans
+                ):
+                    item["context_mask"] |= CONTEXT_BATTERY_SALE
+        except Exception as exc:  # noqa: BLE001 - dashboard projection is optional
+            _LOGGER.debug("Daily operation sale marks failed: %s", exc)
+        return dto
 
     def _daily_operation_plan_overlay(
         self,
@@ -6304,6 +6393,7 @@ class ChargeDischargeController:
                 )
             else:
                 avg_consumption_kwh = await self._consumption_tracker.get_dynamic_base_consumption()
+                avg_consumption_kwh += getattr(profile_forecast, "extra_kwh", 0.0)
         else:
             try:
                 avg_consumption_kwh = max(0.0, float(consumption_override_kwh))
@@ -9597,6 +9687,18 @@ class ChargeDischargeController:
             for device in (data.get("excluded_devices") or [])
         )
 
+    def ev_power_sensors(self) -> list[str]:
+        """Return the power sensors the flow diagram's EV node adds up now."""
+        from homeassistant.helpers import entity_registry as er
+
+        return [
+            device["power_sensor"]
+            for device in _excluded_devices_panel_config(
+                self.config_entry.data, er.async_get(self.hass)
+            )
+            if device["is_ev_charger"] and device["enabled"] and device["power_sensor"]
+        ]
+
     @callback
     def _fire_excluded_settle_run(self, _now) -> None:
         """Launch the cycle a sensor event asked for, now that the wait is over."""
@@ -10234,7 +10336,11 @@ class ChargeDischargeController:
             measured = getattr(self, "_measured_battery_power", lambda: None)()
             self._recent_demand_w = [
                 (at, demand) for at, demand in getattr(self, "_recent_demand_w", ())
-                if (now - at).total_seconds() <= ENGAGE_CAP_GRACE_S
+                if (now - at).total_seconds() <= (
+                    START_READING_MAX_S
+                    if ChargeDischargeController._charge_readings_trail(self)
+                    else ENGAGE_CAP_GRACE_S
+                )
             ] + ([] if measured is None else [(now, measured - error)])
         if sign != getattr(self, "_order_sign", 0):
             self._order_sign = sign
@@ -10316,6 +10422,41 @@ class ChargeDischargeController:
             )
         return capped
 
+    def _charge_readings_trail(self) -> bool:
+        """Whether a charging battery that has started reads far from its order.
+
+        A Venus v3 is read every 2-4 s: for that long after an order the meter has
+        moved and its reading has not, so measured - error is not the demand.
+        """
+        for coordinator in self.coordinators:
+            order = getattr(coordinator, "commanded_charge_power", 0) or 0
+            if (
+                ChargeDischargeController._is_battery_manual_owned(coordinator)
+                or coordinator in getattr(self, "_manual_slot_owned", ())
+                or order <= 0
+                or ChargeDischargeController._is_battery_starting(self, coordinator)
+            ):
+                continue
+            delivered = self._coordinator_delivered_power(coordinator)
+            if delivered is not None and abs(delivered - order) > max(100.0, 0.2 * order):
+                return True
+        return False
+
+    def _start_readings_trail(self) -> bool:
+        """Whether a deadbeat order would use a reading a start has left behind.
+
+        From the moment one of several charging batteries is seen to start until
+        the others read what they were told to give back.
+        """
+        until = getattr(self, "_start_seen_until", None)
+        if until is None:
+            return False
+        now = dt_util.utcnow()
+        return now < until or (
+            (now - until).total_seconds() < START_READING_MAX_S
+            and ChargeDischargeController._charge_readings_trail(self)
+        )
+
     def _cover_starting_share(self, allocation, headroom_w) -> dict:
         """Let the charging batteries cover the share of one still starting.
 
@@ -10359,7 +10500,7 @@ class ChargeDischargeController:
             return False
         capabilities = coordinator.capabilities
         slow = capabilities.actuator_latency_s > HOT_PATH_READBACK_MAX_LATENCY_S
-        since = self._charge_engage_started.get(coordinator)
+        since = getattr(self, "_charge_engage_started", {}).get(coordinator)
         order = coordinator.commanded_charge_power
         if order <= 0 or since is None:
             return slow and delivered < ENGAGE_STARTED_W
@@ -11106,6 +11247,7 @@ class ChargeDischargeController:
             self._consumption_tracker.handle_daily_energy_reset()
             await self._consumption_tracker.accumulate_daily_solar_energy()
             await self._consumption_tracker.accumulate_daily_home_energy()
+            await self._consumption_tracker.accumulate_daily_ev_energy()
             await self._consumption_tracker.accumulate_daily_grid_energy()
             self._consumption_tracker.maybe_save_accumulators()
             savings = getattr(self, "_savings_tracker", None)
@@ -11751,6 +11893,7 @@ class ChargeDischargeController:
             # would turn it into a wrong-sized kick, so the PD covers the step.
             and self._delivered_power_reliable()
             and self._check_feedforward_step(error)
+            and not ChargeDischargeController._start_readings_trail(self)
         ):
             # Confirmed load step: one deadbeat cycle (measured - error), then the
             # PD resumes fine adjustment. Skips the rate limiter on purpose (a
@@ -13137,15 +13280,31 @@ async def _async_migrate_legacy_active_balance(
 
 
 SERVICE_EXCLUDE_CONSUMPTION_DAYS = "exclude_consumption_days"
+SERVICE_SET_EXTRA_CONSUMPTION = "set_extra_consumption"
 SERVICE_USE_MEASURED_ROUND_TRIP_EFFICIENCY = "use_measured_round_trip_efficiency"
 SERVICE_USE_MEASURED_SOLAR_SAFETY_MARGIN = "use_measured_solar_safety_margin"
 ATTR_START_DATE = "start_date"
 ATTR_END_DATE = "end_date"
+ATTR_DATE = "date"
+ATTR_ENERGY_KWH = "energy_kwh"
+ATTR_START_TIME = "start_time"
+ATTR_END_TIME = "end_time"
 
 EXCLUDE_CONSUMPTION_DAYS_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_START_DATE): cv.date,
         vol.Optional(ATTR_END_DATE): cv.date,
+    }
+)
+
+SET_EXTRA_CONSUMPTION_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DATE): cv.date,
+        vol.Required(ATTR_ENERGY_KWH): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
+        vol.Optional(ATTR_START_TIME): cv.time,
+        vol.Optional(ATTR_END_TIME): cv.time,
     }
 )
 
@@ -13188,6 +13347,43 @@ def _async_register_services(hass: HomeAssistant) -> None:
         SERVICE_EXCLUDE_CONSUMPTION_DAYS,
         _async_exclude_consumption_days,
         schema=EXCLUDE_CONSUMPTION_DAYS_SCHEMA,
+    )
+
+    async def _async_set_extra_consumption(call: ServiceCall) -> None:
+        """Expect extra household energy on one day; learning keeps the real load."""
+        now = dt_util.now()
+        day = call.data[ATTR_DATE]
+        midnight = _datetime.min.time()
+        start = _datetime.combine(
+            day, call.data.get(ATTR_START_TIME, midnight), tzinfo=now.tzinfo
+        )
+        end = _datetime.combine(
+            day, call.data.get(ATTR_END_TIME, midnight), tzinfo=now.tzinfo
+        )
+        if end <= start:
+            end += timedelta(days=1)  # until midnight, or a dinner that runs past it
+        if end <= now:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="extra_consumption_past",
+            )
+        if ATTR_START_TIME not in call.data:
+            start = max(start, now)  # today: all of it is still to come
+        for data in list(hass.data.get(DOMAIN, {}).values()):
+            controller = data.get("controller") if isinstance(data, dict) else None
+            tracker = getattr(controller, "_consumption_tracker", None)
+            if tracker is None:
+                continue
+            await tracker.async_set_extra_consumption(
+                start, end, call.data[ATTR_ENERGY_KWH]
+            )
+            controller.invalidate_predictive_plan("extra consumption changed")
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_EXTRA_CONSUMPTION,
+        _async_set_extra_consumption,
+        schema=SET_EXTRA_CONSUMPTION_SCHEMA,
     )
 
     async def _async_use_measured_round_trip_efficiency(call: ServiceCall) -> None:
@@ -13495,7 +13691,10 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
             # Enable RS485 Control Mode first (required to apply configuration changes)
             # Only done during integration setup/reload, not repeated during runtime
             # Skip if the user explicitly disabled RS485 via the switch.
-            if coordinator.rs485_user_disabled:
+            if is_read_only(coordinator):
+                # Its own app runs it: no control to take, no limits to write.
+                _LOGGER.info("%s is read-only: nothing is written to it at setup", battery_config[CONF_NAME])
+            elif coordinator.rs485_user_disabled:
                 _LOGGER.info("Skipping RS485 enable for %s (user disabled)", battery_config[CONF_NAME])
             else:
                 _LOGGER.info("Enabling RS485 Control Mode for %s (only on initial setup)", battery_config[CONF_NAME])
@@ -13515,7 +13714,9 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
             # device-set values on every restart and re-arm the full-charge
             # taper/hysteresis machinery. The device is the source of truth and
             # the coordinator syncs soc_set/min_soc back from the poll.
-            if _device_owns_initial_config(coordinator.brand):
+            if is_read_only(coordinator):
+                pass  # read-only (logged above): its limits are its own app's
+            elif _device_owns_initial_config(coordinator.brand):
                 _LOGGER.info("Skipping initial SOC config write for %s (registerless driver; device flash holds the user values)",
                            battery_config[CONF_NAME])
             else:
@@ -13956,6 +14157,10 @@ async def _async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, opened: li
     # The last battery is gone: so is every entity that described or commanded one.
     for _entity_id in remove_battery_entities(hass, entry):
         _LOGGER.info("Removed %s: no batteries are configured", _entity_id)
+    for _entity_id in remove_read_only_controls(hass, entry, coordinators):
+        _LOGGER.info("Removed %s: its battery is read-only", _entity_id)
+    for _entity_id in remove_unused_priority_select(hass, coordinators):
+        _LOGGER.info("Removed %s: no battery is observed next to a commanded one", _entity_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -14100,6 +14305,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.info("Shutting down integration - stopping all battery operations")
         for coordinator in coordinators:
             try:
+                # A read-only battery was never taken: nothing to hand back.
+                if is_read_only(coordinator):
+                    continue
+
                 # Skip shutdown writes if device was unreachable to avoid blocking
                 # on TCP connection timeout (~10s per register write attempt)
                 # (a battery with a native mode is switched through its own entity,
@@ -14212,6 +14421,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok and not remaining:
         _async_unregister_frontend_panel(hass)
         hass.services.async_remove(DOMAIN, SERVICE_EXCLUDE_CONSUMPTION_DAYS)
+        hass.services.async_remove(DOMAIN, SERVICE_SET_EXTRA_CONSUMPTION)
         hass.services.async_remove(DOMAIN, SERVICE_USE_MEASURED_ROUND_TRIP_EFFICIENCY)
         hass.services.async_remove(DOMAIN, SERVICE_USE_MEASURED_SOLAR_SAFETY_MARGIN)
 

@@ -33,6 +33,8 @@ La opción LilyGo es una vía de conexión independiente para una batería Marst
 4. Sigue su guía de configuración y repite los pasos de marca y conexión para cada unidad restante.
 5. Completa los límites comunes de potencia y estado de carga.
 
+Para añadir una batería a una instalación existente, elige **Configurar → Baterías → Añadir una batería**. Solo se pregunta por la nueva, y las ya configuradas se quedan como están.
+
 ![Deslizador de número de baterías](../../assets/screenshots/configuration/battery-slider.png){ width="650" style="display: block; margin: 0 auto;" }
 
 ![Formulario de configuración de batería](../../assets/screenshots/configuration/battery-config-form.png){ width="650" style="display: block; margin: 0 auto;" }
@@ -42,12 +44,29 @@ La opción LilyGo es una vía de conexión independiente para una batería Marst
 | Ajuste | Qué cambia |
 |---|---|
 | **Name** | Identifica la batería en Home Assistant y en el panel de Omnibattery. |
+| **Read-only (monitor only)** | Omnibattery lee la batería y nunca le envía órdenes. Consulta [batería de solo lectura](#bateria-de-solo-lectura). |
 | **Max charge power** / **Max discharge power** | Limita lo que Omnibattery puede solicitar. Un límite de hardware comunicado por el dispositivo puede reducir el valor efectivo. |
 | **Max SOC** / **Min SOC** | Establece el límite superior de carga y el límite inferior de descarga. SOC significa estado de carga. |
 | **Charge hysteresis** | Evita ciclos rápidos tras llegar la batería a su límite superior. El mínimo es del 2%; consulta la [histéresis de carga](#histeresis-de-carga). |
 | **Nominal capacity** | Activa los cálculos de energía almacenada y eficiencia cuando la batería no comunica su capacidad. |
 
 La integración crea controles en tiempo de ejecución para los límites de estado de carga y potencia, así que puedes ajustarlos sin volver a ejecutar el asistente de configuración. **Battery Manual Control** reserva una batería para tus propias órdenes de carga, descarga o reposo; consulta el [control manual en una instalación con varias baterías](../../features/multi-battery.md#control-manual-por-bateria).
+
+## Batería de solo lectura
+
+Activa **Solo lectura** cuando a la batería la controla su propia aplicación u otra integración y solo quieres verla en Omnibattery. Hay dos sitios: el interruptor **Solo lectura** al final de **Controles** en la tarjeta de la batería, que pregunta antes de cambiar nada, y la casilla **Read-only (monitor only)** del formulario de configuración. Todas las marcas de la tabla de arriba tienen los dos; **Other battery via Home Assistant entities** siempre es de solo lectura.
+
+Una batería de solo lectura:
+
+- conserva sus sensores y su tarjeta en el panel, que muestra la etiqueta *Solo lectura*, y cuenta en el consumo de la casa;
+- no recibe ninguna orden: ni de potencia, ni cambios de control o de modo, ni límites al arrancar o parar Home Assistant;
+- de sus entidades de número, selector, interruptor y botón conserva solo el interruptor **Solo lectura**, y el modelo de su dispositivo termina en *(read-only)*;
+- queda fuera del reparto de potencia, de los planes y del ahorro, como cualquier [batería que Omnibattery no puede controlar](generic-ha.md).
+
+En los dos casos la integración se recarga, lo que tarda unos segundos. Si Omnibattery estaba controlando la batería, le envía una última parada (0 W) antes de aplicar el cambio; después vuelve a poner la batería en su propio modo desde su aplicación (la estrategia en una Sessy, por ejemplo).
+
+!!! note "Una sola conexión a la vez"
+    Algunas baterías aceptan una única conexión local: una Marstek Venus v3 o una AlphaESS, por ejemplo. Mientras Omnibattery lee una de ellas, otra integración no puede leerla por esa misma conexión. La aplicación del fabricante sigue funcionando.
 
 ## Histéresis de carga
 

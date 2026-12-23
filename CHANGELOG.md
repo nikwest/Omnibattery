@@ -1,19 +1,39 @@
 # Changelog
 
-## [2.1.0b4] - Unreleased
+## [2.1.0b5] - Unreleased
 
 ### Added
 
+- **`omnibattery.set_extra_consumption` action**: tell Omnibattery that one day will use more than usual, for example when guests are coming: the date, the additional kWh and, if you know them, the hours. The charging plan is recalculated with it; the learned consumption keeps using the real one.
+- **Grid sale has its own color in *Daily Operation*** (#702): the quarters in which battery energy is sold on purpose (*High-Price Sale*, *Smart Pre-Discharge*) are orange, both planned and measured.
+- **Add a battery** (#677): *Configure → Batteries → Add a battery* asks only for the new one and leaves the configured ones as they are.
+- **EV charger energy in *Energy today*** (#688): a new row under Home, with its own daily sensor, shows how many kWh the EV charger used today.
+- **Time left while charging** (#596): each battery's card says how long until it reaches its *Maximum SOC*, or 100% during a weekly full charge, at the current charging power. The car's card says it too, until its target.
+- **The status says when temperature limits the power** (#444): the integration status in the dashboard adds *Limited by temperature* while the temperature limit is really holding back a battery.
+
+### Fixed
+
+- **Home percentage renamed to self-sufficiency** (#582): the figure in the energy-flow diagram is the share of the consumption not bought from the grid, so it no longer says self-consumption.
+- **Home Assistant warning with a read-only battery** (#1085): turning on *Read-only* no longer logs that Omnibattery uses a function Home Assistant removes in 2027.8.
+
+## [2.1.0b4] - 2026-12-23
+
+### Added
+
+- **Read-only battery** (#1085): a new *Read-only* switch on each battery's card, also a tick in the setup form, for every brand. Omnibattery shows the battery and counts it in the home consumption, but never sends it a command: its own app or integration keeps running it.
 - **Dashboard accent color**: the palette button at the top switches between green, turquoise, blue, purple, pink and orange. The choice is saved in each browser; charge, discharge, solar and grid colors do not change.
 - **Measured efficiency per power level in the diagnostics download**: for the Marstek Venus (also through ESPHome), Zendure, AlphaESS, Indevolt, APsystems EZHI, Hoymiles and Anker with solar panels, how much is lost at each charge and discharge power, collected from normal use. Values that cannot be true are marked. Nothing in the control uses it yet.
 - **Response times in the diagnostics download**: how long each battery takes to start, to reverse and to reach a new power, collected from normal use. Nothing in the control uses it yet.
 - **Battery readings in the diagnostics download**: SOC, cell voltages, power and the rest of the last known values, next to the time each one was read. Serial numbers, MAC, IP and WiFi name are hidden.
+- **Long status text scrolls in the dashboard**: a system status badge whose text does not fit moves it from side to side instead of cutting it off.
 
 ### Fixed
 
-- **Import spikes when a slow battery starts charging next to another one**: the battery already charging keeps taking the surplus until the other one starts, and then hands over its share.
+- ***Charge priority with observed batteries* no longer left as unavailable**: the selector is removed once no battery is only observed, and comes back with its value when one is again.
+- **Smaller import spikes when a slow battery starts charging next to another one**: the battery already charging keeps taking the surplus until the other one starts, and then hands over its share. A short import of 2-3 s at the hand-over remains.
 - **Order no longer cut for a battery that has already started**: the start limit added in 2.1.0b3 could also lower the power of a running battery whose readings arrive late.
 - **No "blocking call" warning at startup with an OCPP charger**: the OCPP library now loads without holding up Home Assistant.
+- **SolarFlow 2400 Pro relay no longer clicks every few seconds at min SOC** (#1087): the panel power passed to the house stays steady instead of stepping down to 0 W and starting again.
 
 ## [2.1.0b3] - 2026-12-22
 
@@ -29,7 +49,7 @@
 
 ### Added
 
-- **Directional battery energy and power sensors for Home Assistant's Energy dashboard**: eight cumulative kWh and live W system sensors split battery flows into grid-to-battery, solar-to-battery, battery-to-home, and battery-to-grid (#994).
+- **Directional battery energy and power sensors for Home Assistant's Energy dashboard**: eight cumulative kWh and live W system sensors split battery flows into grid-to-battery, solar-to-battery, battery-to-home, and battery-to-grid (#994). Optional: the existing charge and discharge sensors keep working. The new ones start at 0, and the Energy dashboard only shows the sensors configured now, so after replacing the old ones earlier days show no battery data; put the old ones back to see it again. Do not use both at once, or energy is counted twice. No solar connected to the battery is needed: the split comes from the grid meter and battery power. Solar connected directly to the battery reads low in solar-to-battery.
 - **EnerPrice as export price provider**: pick it for the export curve with its Export price for external integrations sensor (EnerPrice 2.7.10 or later) (#1073).
 - **evcc's own charging plan** (#976): with ha-evcc's plan end, the planned load copies evcc's slots instead of estimating them; see the new *evcc* docs page.
 - **No-response battery shown on its card, with a retry button**: the battery card shows a *No response* chip with the minutes left while the battery is left out, and a *Retry* button next to it that puts it back at once. Also a `reset_non_responsive` button entity per controlled battery.
