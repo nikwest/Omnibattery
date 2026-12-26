@@ -269,7 +269,7 @@ Optional controls in the **Control** tab solve different problems:
     | `selected_hours` | Selected periods and prices; can be informational when no charge is needed |
     | `average_price` | Average price over the evaluated profile |
     | `estimated_cost` | Estimated charging cost |
-    | `evaluation_timestamp` | Time of the last evaluation |
+    | `evaluation_time` | Time of the last completed evaluation, also when the plan did not change or has no charge period. The *Daily operation* card shows it too |
     | `price_data_status` | Price source result such as `ok (N slots)`, `sensor_unavailable`, `no_slots`, or `not_evaluated` |
     | `chronological_planning_active` | Whether deadline-aware planning produced the schedule |
     | `chronological_source` / `solar_timeline_source` | Household-demand and solar timing sources |
@@ -281,5 +281,8 @@ Optional controls in the **Control** tab solve different problems:
     | `energy_horizon_end` | Next-sunrise boundary, or midnight when sunrise cannot be calculated |
     | `planning_horizon_reason` | Why the plan did or did not extend past the next sunrise: `extended`, `no_price_slots`, `no_tomorrow_prices`, `solar_profile_off`, `no_tomorrow_solar_periods` (no dated forecast for tomorrow, from the sensor or the Energy dashboard), `no_consumption_profile`, or `daily_evaluation` |
     | `overnight_consumption_kwh` | Forecast household demand after midnight through the boundary |
+    | `learned_charge_power` | Per battery: the charge power periods are booked with (`planning_w`), the power it held over its recent grid charges (`learned_w`, empty until 3 count) and the number recorded (`runs`) |
 
-    Notifications use the same planning boundary and show overnight demand separately. The dated solar timeline prefers provider periods, then a mature local solar profile, then a sinusoidal daylight curve; an invalid source falls back atomically to the next one.
+    Each battery's periods are booked at the power it has held over its recent grid charges, when that is at least 10 % below its configured charge power: the median of the last 7, weighted by their length, once 3 from the last 30 days are recorded, and never below 20 % of the configured power. Without 3 such charges, after a month without grid charging for example, the configured power applies again. A charge counts only while the battery is asked for its full power, outside the last 5 % below its charge ceiling; time it is paced to a period's target does not, and neither does time in manual control. Day and night grid charges count alike; solar charging does not. The plan expects solar surplus to charge at the configured power: a varying surplus, mostly below full power, warms the packs less than hours of grid charge. A battery that heats into the Temperature Charge Limit during the night, or that its BMS slows in the cold, is planned with the power it really holds. Only the charges at the battery's present charge power count: changing it starts the record over, and changing it back brings the earlier charges back.
+
+    Notifications use the same planning boundary and show overnight demand separately. The plan notification ends with the time that plan was calculated; it is not sent again while later checks leave the plan as it was. The dated solar timeline prefers provider periods, then a mature local solar profile, then a sinusoidal daylight curve; an invalid source falls back atomically to the next one.

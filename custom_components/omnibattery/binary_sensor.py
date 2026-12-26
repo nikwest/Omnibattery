@@ -32,6 +32,26 @@ from .solar_forecast import read_solar_forecast_kwh
 _LOGGER = logging.getLogger(__name__)
 
 
+def _learned_charge_power(controller) -> dict | None:
+    """Per battery: the charge power grid-charge slots are booked with, the
+    learned power (None until enough runs) and the number of runs (#1021)."""
+    learner = getattr(controller, "_charge_power_learner", None)
+    summary = getattr(learner, "summary", None)
+    if not callable(summary):
+        return None
+    try:
+        return {
+            name: {
+                "planning_w": item["planning_w"],
+                "learned_w": item["learned_w"],
+                "runs": len(item["runs"]),
+            }
+            for name, item in summary(getattr(controller, "coordinators", ())).items()
+        }
+    except Exception:  # noqa: BLE001 - an attribute must never break the entity
+        return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -633,7 +653,7 @@ class PredictiveChargingStatusSensor(BinarySensorEntity):
     # restore fallback are unaffected — neither reads from recorder history).
     _unrecorded_attributes = frozenset({
         # heavy nested structures
-        "active_slot_per_battery", "manual_slot_owned",
+        "active_slot_per_battery", "manual_slot_owned", "learned_charge_power",
         "daily_consumption_history",
         "predictive_target_soc_pct", "selected_hours",
         # per-cycle accumulators
@@ -837,6 +857,7 @@ class PredictiveChargingStatusSensor(BinarySensorEntity):
                 "battery_charge_power_w": _chronological_value(
                     "battery_charge_power_w"
                 ),
+                "learned_charge_power": _learned_charge_power(self.controller),
                 "solar_timeline_source": _chronological_value(
                     "solar_timeline_source"
                 ),
@@ -1032,6 +1053,9 @@ class PredictiveChargingStatusSensor(BinarySensorEntity):
             attrs["active_slot_purpose"] = getattr(
                 self.controller, "_active_dynamic_slot_purpose", None
             )
+            # With its time zone: the browser of the panel may be in another one.
+            evaluated_at = getattr(self.controller, "_dp_last_eval_at", None)
+            attrs["evaluation_time"] = evaluated_at.isoformat() if evaluated_at else None
 
         if self.controller._dynamic_pricing_schedule:
             schedule = self.controller._dynamic_pricing_schedule
@@ -1063,7 +1087,6 @@ class PredictiveChargingStatusSensor(BinarySensorEntity):
             attrs["estimated_cost"] = schedule.estimated_cost
             attrs["in_cheap_slot"] = self.controller._is_in_dynamic_pricing_slot()
             attrs["max_price_threshold"] = self.controller.max_price_threshold
-            attrs["evaluation_time"] = schedule.evaluation_time.isoformat()
             attrs["price_integration_type"] = self.controller.price_integration_type
 
         return attrs

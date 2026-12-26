@@ -269,7 +269,7 @@ Los controles opcionales de la pestaña **Control** resuelven problemas distinto
     | `selected_hours` | Periodos y precios seleccionados; pueden ser informativos cuando no hace falta carga |
     | `average_price` | Precio medio sobre el perfil evaluado |
     | `estimated_cost` | Coste de carga estimado |
-    | `evaluation_timestamp` | Hora de la última evaluación |
+    | `evaluation_time` | Hora de la última evaluación completada, también si el plan no cambió o no tiene franjas de carga. La tarjeta *Operación diaria* también la muestra |
     | `price_data_status` | Resultado de fuente de precio como `ok (N slots)`, `sensor_unavailable`, `no_slots` o `not_evaluated` |
     | `chronological_planning_active` | Si la planificación consciente de plazos produjo el horario |
     | `chronological_source` / `solar_timeline_source` | Fuentes de tiempo de demanda de la vivienda y solar |
@@ -279,7 +279,10 @@ Los controles opcionales de la pestaña **Control** resuelven problemas distinto
     | `energy_deadlines` | Requisitos acumulados y plazos ISO locales |
     | `slot_energy_targets_kwh` / `slot_deadlines` | Cuotas y plazos por periodo |
     | `energy_horizon_end` | Límite del próximo amanecer o medianoche si no puede calcularse |
+    | `learned_charge_power` | Por batería: la potencia de carga con la que se reservan los periodos (`planning_w`), la que mantuvo en sus últimas cargas desde la red (`learned_w`, vacía hasta que cuenten 3) y cuántas se registraron (`runs`) |
     | `planning_horizon_reason` | Por qué el plan se extendió o no más allá del próximo amanecer: `extended`, `no_price_slots`, `no_tomorrow_prices`, `solar_profile_off`, `no_tomorrow_solar_periods` (sin previsión fechada para mañana, ni del sensor ni del panel de Energía), `no_consumption_profile` o `daily_evaluation` |
     | `overnight_consumption_kwh` | Demanda doméstica prevista posterior a medianoche hasta el límite |
 
-    Las notificaciones usan el mismo límite de planificación y muestran la demanda nocturna por separado. La cronología solar fechada prefiere periodos del proveedor, después un perfil solar local maduro y después una curva de luz diurna sinusoidal; una fuente no válida pasa atómicamente a la siguiente.
+    Los periodos de cada batería se reservan con la potencia que mantuvo en sus últimas cargas desde la red, cuando es al menos un 10 % menor que su potencia de carga configurada: la mediana de las últimas 7, ponderada por su duración, una vez registradas 3 de los últimos 30 días, y nunca por debajo del 20 % de la configurada. Sin 3 cargas así, por ejemplo tras un mes sin cargar desde la red, vuelve a aplicarse la potencia configurada. Una carga cuenta solo mientras se pide a la batería su potencia máxima, fuera del último 5 % por debajo de su techo de carga; el tiempo en que se dosifica hasta el objetivo de un periodo no cuenta, ni el tiempo en control manual. Las cargas desde la red de día y de noche cuentan igual; la carga solar no. El plan cuenta con que el excedente solar se cargue a la potencia configurada: un excedente variable, casi siempre por debajo de la potencia máxima, calienta menos las baterías que horas de carga desde la red. Una batería que se calienta hasta el límite de carga por temperatura durante la noche, o a la que su BMS frena con frío, se planifica con la potencia que realmente mantiene. Solo cuentan las cargas con la potencia de carga actual de la batería: cambiarla reinicia el registro, y volver al valor anterior recupera las cargas de antes.
+
+    Las notificaciones usan el mismo límite de planificación y muestran la demanda nocturna por separado. La notificación del plan termina con la hora en que se calculó ese plan; no se vuelve a enviar mientras las revisiones posteriores lo dejen igual. La cronología solar fechada prefiere periodos del proveedor, después un perfil solar local maduro y después una curva de luz diurna sinusoidal; una fuente no válida pasa atómicamente a la siguiente.
