@@ -1,11 +1,45 @@
 # Changelog
 
+## [2.2.0] - Unreleased
+
+### Added
+
+- **Three-phase batteries in the three-phase protection** (PR#1111): choose *Three-phase (L1 + L2 + L3)* as the phase of a balanced three-phase battery, such as the Zonneplan Nexus, and it is limited by its most loaded phase. Thanks to @Arnoudd.
+
+## [2.1.0b7] - 2026-12-26
+
+### Changed
+
+- **What the system is doing, at a glance**: *Overview* now starts with the state, one line per battery with its charge level and why it is stopped when it is full or at its minimum, and what the plan does next. With a single battery, its line shows only when it adds something. Under it you only see the status rows with something to say; the rest are in *All features*.
+- **Two columns of cards on a laptop**: *Batteries*, *Car* and *Control* no longer leave half of the screen empty. Cards you resized keep their size.
+- **Modes left on are easier to notice**: *Manual Mode* is amber in the system status, and *Vacation Mode* and *Off-grid Meter Mode* have a row there while they are on.
+- **Clearer figures in *Savings today***: each cost says whether you *paid* or *earned* that money, and a note says why the battery saving is not the difference between the costs.
+- **The plan is higher up in *Overview***: *Daily operation* comes right after the system status, and *Savings today* fills the empty space under *Energy flow*.
+- **Control starts with what you use most**: *Manual Mode* comes first and *Vacation Mode* has its own card next to it; the regulator settings, three-phase protection and off-grid come last. If you moved your cards, your order stays and the new card goes at the end.
+- **Unplugged car on a phone**: it takes one line in the system status instead of an empty ring.
+- **The dashboard remembers the tab**: reloading keeps you where you were, and you can link to a tab, for example `/omnibattery#control`.
+- **Screen readers and keyboard**: every control has a name and every switch says if it is on. The *Daily operation* chart is one Tab stop instead of 192; move inside with the arrows.
+- **Lighter house images**: about 0.5 MB instead of 7 MB.
+- **Fonts included**: the dashboard no longer asks Google for its fonts, so it looks the same without internet.
+
+### Fixed
+
+- **False alarms in *PD Control Quality***: *Oscillating* and *Sluggish* now need 3 minutes in a row, and *Oscillating* an average error of 100 W. A hob or a kettle, and a battery that waits because of the direction hysteresis or the minimum power, no longer count as bad tuning.
+- **Daily operation line colours**: the lines of the chart now keep the colour of their legend over the coloured blocks.
+- **Grid colour in *Power***: purple, like in the energy charts. Blue is the battery discharge.
+- **Force Mode in your language**: the dashboard showed *None*, *Charge* and *Discharge* in English.
+- **Command delay on its own**: with the *No PD* switch disabled in Home Assistant, *Control* no longer shows its card with only the delay.
+- **Numbers in *Control***: decimals and thousands are now written the way of your language, like in the rest of the dashboard.
+- **Energy flow on a phone**: *self-sufficiency* no longer covers the battery's label.
+- **Figures of *Savings today* on a phone**: they stay level when only some of their labels take two lines.
+- **Light theme**: the green, blue, amber and red texts and the consumption line are now dark enough to read. Small grey texts have more contrast in both themes.
+
 ## [2.1.0b6] - 2026-12-26
 
 ### Added
 
 - **Grid charging planned with the power each battery really holds** (#1021, PR#1040): after 3 grid charges, a battery that charges at least 10 % below its configured power, because of the cold or its temperature limit, gets the extra time it needs in the plan. `learned_charge_power` in *Predictive Charging Active* shows the power per battery. Thanks to @anorakophobia and @cmseasy.
-- **Marstek Venus E Max** (D#1076): choose *E Max* as the battery model to charge and discharge at up to 3600 W. It works like the Venus E v3; more than 2500 W has not been tested on a real battery yet. Thanks to @daniellieuw.
+- **Marstek Venus E Max** (D#1076): choose *E Max* as the battery model to charge and discharge at up to 3600 W. It works like the Venus E v3. Thanks to @daniellieuw, who confirmed 3600 W on a real battery.
 
 ### Changed
 

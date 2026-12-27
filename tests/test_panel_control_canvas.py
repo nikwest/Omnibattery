@@ -7,6 +7,7 @@ to one column when the panel is narrower than one default card.
 """
 
 import json
+import re
 import shutil
 import subprocess
 from itertools import combinations
@@ -90,6 +91,21 @@ def test_default_cards_fill_four_columns_on_a_4k_screen():
     assert sorted({c["x"] for c in placed}) == [0, 680, 1360, 2040]
     # a tall card does not push the short cards of the other columns down
     assert max(c["y"] for c in placed[:4]) == 0
+
+
+def test_a_laptop_shows_two_columns_of_narrower_cards():
+    # 1440 px laptop with the sidebar open, and a 1280 px panel: 6 and 7 columns
+    for width in (1124, 1220):
+        box = _box({}, 99, width)
+        assert (box["w"], box["folded"]) == (3 * COL - GAP, False)
+        placed = _pack([{"x": None, "w": box["w"], "h": h} for h in HEIGHTS], width)
+        _assert_valid(placed, width)
+        assert {c["x"] for c in placed} == {0, 3 * COL}
+        # a size the user saved is not changed
+        assert _box({"w": 4}, 99, width)["w"] == CARD_W
+    # one column less or more: the default card stays at four
+    assert _box({}, 99, 5 * COL)["w"] == CARD_W
+    assert _box({}, 99, 8 * COL)["w"] == CARD_W
 
 
 def test_narrow_panel_folds_to_one_column_without_losing_cards():
@@ -180,3 +196,14 @@ def test_battery_and_car_cards_use_the_control_canvas():
     for card in ("_buildBatteryCard(b) {", "_buildChargerCard(c) {"):
         assert 'body.className = "card-body"' in method(card), card
     assert 'card.querySelector(":scope > .card-body") || card.querySelector(".bat-ctl-grid")' in method("_canvasBody(card) {")
+
+
+def test_every_control_card_has_a_place_in_the_default_order():
+    source = PANEL.read_text(encoding="utf-8")
+    sections = source[source.index("const SYS_SECTIONS = [") : source.index("const DEFAULT_SYS_ORDER = [")]
+    order = source[source.index("const DEFAULT_SYS_ORDER = [") :]
+    order = re.findall(r'"(\w+)"', order[: order.index("];")])
+    assert sorted(order) == sorted(re.findall(r'\n    tk: "(\w+)"', sections))
+    assert order[:2] == ["secManual", "secVacation"]
+    assert order[-2:] == ["secPhaseProtection", "secOffgridMeter"]
+    assert sections.count('key: "vacation_mode"') == 1

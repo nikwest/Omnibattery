@@ -68,6 +68,7 @@ from .const import (
     CONF_PHASE_2_CURRENT_SENSOR,
     CONF_PHASE_3_CURRENT_SENSOR,
     CONF_BATTERY_PHASE,
+    PHASE_THREE_PHASE,
     CONF_BATTERY_VERSION,
     CONF_DC_PV_CONNECTED,
     normalize_battery_phase,
@@ -9580,10 +9581,8 @@ class ChargeDischargeController:
                 phase_batteries = [
                     coordinator
                     for coordinator in self.coordinators
-                    if (
-                        getattr(coordinator, "phase", None) == phase
-                        or getattr(coordinator, CONF_BATTERY_PHASE, None) == phase
-                    ) and not ChargeDischargeController._is_battery_manual_owned(coordinator)
+                    if phase in phase_limiter._battery_phases(coordinator)
+                    and not ChargeDischargeController._is_battery_manual_owned(coordinator)
                 ]
                 if not phase_batteries:
                     continue
@@ -9609,6 +9608,7 @@ class ChargeDischargeController:
                             or 0
                         ),
                     )
+                    * (1 / 3 if phase_limiter._battery_phase(coordinator) == PHASE_THREE_PHASE else 1)
                     for coordinator in phase_batteries
                 )
                 if commanded >= budget - self.saturation_backcalc_threshold:
@@ -12507,8 +12507,12 @@ class ChargeDischargeController:
             # muzzled. Skip the metric there too, else a blocked charge demand
             # (charge delay + solar surplus) scores as sluggish tuning.
             self._set_pd_blocked(self._pd_demand_blocked(error, new_power))
+            # An order of 0 W with the error outside the deadband is a wait set by
+            # the user (direction hysteresis, minimum power), not slow tuning.
+            waiting = new_power == 0 and error_outside_deadband
             self._update_pd_quality_metrics(
-                error, sign_changed, active_target, pd_limited or self._pd_blocked
+                error, sign_changed, active_target,
+                pd_limited or self._pd_blocked or waiting,
             )
             self.previous_error = error
             # Keep the last direction of flow across idle cycles so directional
