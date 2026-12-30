@@ -28,7 +28,10 @@ from ..const import (
     PRICE_INTEGRATION_PVPC,
     PRICE_INTEGRATION_ZONNEPLAN,
     ZONNEPLAN_EXPORT_BONUS_FIXED_EUR_PER_KWH,
+    ZONNEPLAN_EXPORT_BONUS_RATE,
     ZONNEPLAN_VAT_RATE,
+    DUTCH_MINIMUM_EXPORT_END_DATE,
+    DUTCH_MINIMUM_EXPORT_SHARE,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -431,17 +434,20 @@ def parse_epex_prices(attrs: dict) -> list:
 
 
 def _zonneplan_bare_epex_from_entry(entry: dict) -> float | None:
-    """Derive bare EPEX in EUR/kWh from the scaled ``price_tax_excluded`` amount."""
+    """Derive bare EPEX in EUR/kWh from the scaled tax-excluded amount.
+
+    The older *Current electricity tariff* sensor lists the same amount as
+    ``electricity_price_excl_tax``.
+    """
     excl = entry.get("price_tax_excluded")
-    if isinstance(excl, dict):
-        amount = excl.get("amount")
-        if amount is not None and not isinstance(amount, bool):
-            try:
-                price_excl = float(amount) / 10_000_000
-                if math.isfinite(price_excl):
-                    return zonneplan_bare_epex(price_excl)
-            except (TypeError, ValueError, OverflowError):
-                pass
+    amount = excl.get("amount") if isinstance(excl, dict) else entry.get("electricity_price_excl_tax")
+    if amount is not None and not isinstance(amount, bool):
+        try:
+            price_excl = float(amount) / 10_000_000
+            if math.isfinite(price_excl):
+                return zonneplan_bare_epex(price_excl)
+        except (TypeError, ValueError, OverflowError):
+            pass
     return None
 
 
@@ -492,12 +498,7 @@ def _parse_zonneplan_slots(
                 continue
             slot = PriceSlot(start, end, price)
             if include_bare_epex:
-                bare_epex = (
-                    _zonneplan_bare_epex_from_entry(entry)
-                    if "price_tax_included" in entry
-                    else None
-                )
-                slots[(start, end)] = (slot, bare_epex)
+                slots[(start, end)] = (slot, _zonneplan_bare_epex_from_entry(entry))
             else:
                 slots[(start, end)] = slot
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
@@ -523,7 +524,7 @@ def parse_zonneplan_export_slots(attrs: dict) -> list[tuple[PriceSlot, float | N
 
     Returns ``(PriceSlot, bare_epex)`` pairs sorted by start time, where
     ``PriceSlot.price`` is the tax-inclusive rate and ``bare_epex`` is derived
-    from ``price_tax_excluded``, or ``None`` when that amount is unavailable.
+    from the tax-excluded amount, or ``None`` when that amount is unavailable.
     """
     return _parse_zonneplan_slots(attrs, include_bare_epex=True)
 
@@ -540,6 +541,22 @@ def zonneplan_bare_epex(price_tax_excluded: float) -> float:
     return (price_tax_excluded - ZONNEPLAN_EXPORT_BONUS_FIXED_EUR_PER_KWH) / (
         1 + ZONNEPLAN_VAT_RATE
     )
+
+
+def zonneplan_export_price(bare_epex: float, start: datetime, *, sun_bonus: bool) -> float:
+    """What Zonneplan pays per exported kWh from 2027, in EUR/kWh without VAT.
+
+    The sun bonus refunds the purchase fee, without its VAT, and adds 10% while
+    EPEX plus that fee is positive. Until 2030 the law sets a minimum of half the
+    bare import price; Zonneplan does not apply it at negative market prices.
+    """
+    with_fee = bare_epex + ZONNEPLAN_EXPORT_BONUS_FIXED_EUR_PER_KWH / (1 + ZONNEPLAN_VAT_RATE)
+    price = bare_epex
+    if sun_bonus:
+        price = with_fee * (1 + ZONNEPLAN_EXPORT_BONUS_RATE) if with_fee > 0 else with_fee
+    if start < DUTCH_MINIMUM_EXPORT_END_DATE and bare_epex >= 0:
+        price = max(price, with_fee * DUTCH_MINIMUM_EXPORT_SHARE)
+    return price
 
 
 def parse_frank_energie_prices(attrs: dict) -> list:

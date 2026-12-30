@@ -224,13 +224,13 @@ def test_apply_charge_taper_unlatches_when_dropping_out_of_zone():
     ctrl = _controller([c])
     m = _mgr(ctrl)
     m.apply_charge_taper(c, 800)  # latch
-    c.data["max_cell_voltage"] = 3.35  # below exit threshold (3.38 V)
+    c.data["max_cell_voltage"] = 3.32  # discharging: below exit threshold (3.34 V)
     assert m.apply_charge_taper(c, 800) == 800
     assert c not in ctrl._normal_balance_voltage_tapered
 
 
 def test_apply_charge_taper_stays_latched_in_hysteresis_band():
-    # Cell relaxes to 3.46 V (below 3.48 entry but above 3.38 exit) — taper must hold.
+    # Cell relaxes to 3.46 V (below 3.48 entry but above 3.34 exit) — taper must hold.
     c = _Coord(data={"max_cell_voltage": 3.50})
     ctrl = _controller([c])
     m = _mgr(ctrl)
@@ -250,6 +250,22 @@ def test_taper_holds_while_the_cell_relaxes_from_full_power():
         c.data["max_cell_voltage"] = vmax
         m.refresh_blocks()
         assert m.apply_charge_taper(c, 2500) == NORMAL_BALANCE_CHARGE_POWER_W, vmax
+
+
+def test_taper_holds_until_the_battery_really_discharges():
+    # Live Venus E v3, 2026-12-28: after the cut the cell settles at 3.379 V at
+    # 150 W, and full power came back four times in 20 min. The lowest reading
+    # of a charging or just stopped battery above 80 % was 3.345 V.
+    c = _Coord(data={"max_cell_voltage": 3.480})
+    ctrl = _controller([c])
+    m = _mgr(ctrl)
+    for vmax in (3.480, 3.428, 3.399, 3.385, 3.379, 3.345):
+        c.data["max_cell_voltage"] = vmax
+        m.refresh_blocks()
+        assert m.apply_charge_taper(c, 2500) == NORMAL_BALANCE_CHARGE_POWER_W, vmax
+    c.data["max_cell_voltage"] = 3.317  # discharging at 230 W
+    m.refresh_blocks()
+    assert m.apply_charge_taper(c, 2500) == 2500
 
 
 def test_venus_ad_keeps_the_200_w_taper_at_the_top_voltage():
@@ -935,3 +951,46 @@ async def test_handle_measurement_records_venus_ad_post_cutoff_delta():
 
 async def _noop():
     return None
+
+
+def test_post_cutoff_measurement_is_taken_once_while_the_taper_stays_latched():
+    """A cell resting between the taper release (3.34 V) and its entry (3.48 V)
+    asked for the 60 s reading again every minute, and each one holds the fleet."""
+    done = MaxSocChargeManager._BMS_CUTOFF_MEASUREMENT_DONE
+    c = _Coord(
+        data={
+            "max_cell_voltage": 3.361,
+            "min_cell_voltage": 3.341,
+            "battery_soc": 99,
+            "battery_power": 0,
+            "inverter_state": 1,
+        },
+    )
+    ctrl = _controller(
+        [c],
+        _weekly_charge_mgr=SimpleNamespace(
+            is_bms_cutoff_confirmed=lambda _coordinator: True,
+        ),
+    )
+    ctrl._normal_balance_voltage_tapered[c] = True
+    ctrl._normal_balance_bms_cutoff_measurement[c] = done
+    manager = _mgr(ctrl)
+
+    manager.refresh_blocks()
+
+    assert ctrl._normal_balance_bms_cutoff_measurement[c] == done
+
+    # A discharge takes the cell under the release: the session is over.
+    c.data["max_cell_voltage"] = 3.32
+    manager.refresh_blocks()
+
+    assert c not in ctrl._normal_balance_bms_cutoff_measurement
+
+    # The next cutoff of the day is measured again.
+    c.data["max_cell_voltage"] = 3.55
+    manager.refresh_blocks()
+
+    assert (
+        ctrl._normal_balance_bms_cutoff_measurement[c]
+        == MaxSocChargeManager._BMS_CUTOFF_MEASUREMENT_PENDING
+    )

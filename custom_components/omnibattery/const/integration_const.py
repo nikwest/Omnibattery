@@ -90,6 +90,9 @@ MULTI_BATTERY_SELECTION_HOLD_SECONDS = 120
 # above its line this long: one PD overshoot is not saturation. Longer than the
 # slowest actuator (v3, 3-4 s), which is how long an overshoot can last.
 MULTI_BATTERY_LAST_JOIN_SECONDS = 10
+# Least a battery in a shared charge gets: below this most of it stays in the
+# inverter (Venus v3 measured: 55 W in, about 20 W at the cells).
+MULTI_BATTERY_MIN_CHARGE_SHARE_W = 200
 
 # Predictive Grid Charging Configuration
 CONF_ENABLE_PREDICTIVE_CHARGING = "enable_predictive_charging"
@@ -306,7 +309,7 @@ BALANCE_NOTIFY_COOLDOWN_DAYS = 7    # min days between cell-imbalance notificati
 # When enabled per battery, slow charging only while the target is 100% and
 # cells enter the top voltage range. This is voltage-only; SOC is intentionally
 # ignored because some batteries report it unreliably near the top.
-# The cell-voltage levels (taper entry 3.48 V, latch exit 3.38 V, pause 3.60 V,
+# The cell-voltage levels (taper entry 3.48 V, latch exit 3.34 V, pause 3.60 V,
 # retry 3.57 V) belong to the driver: see ``drivers.base.CellVoltageProfile`` and
 # ``DriverCapabilities.cell_voltage_profile``. The exit level is a hysteresis: at
 # low taper power the cell can relax below the entry but not to the exit, so the
@@ -322,7 +325,7 @@ NORMAL_BALANCE_BMS_CUTOFF_VERSIONS = ("vA", "vD")
 # cell at the top voltage and keep some v3 BMSs from leaving standby to
 # discharge). Venus A/D coupled packs use the BMS-owned path above instead. The
 # The normal SOC hysteresis releases after its configured percentage, while the
-# voltage taper latch itself releases below the 3.38 V exit threshold.
+# voltage taper latch itself releases below the 3.34 V exit threshold.
 # SOC recalibration on a stuck top voltage.
 # A pack that hits the top cell voltage (pause point) while the BMS reports a SOC
 # below full may have a drifted coulomb counter. Some BMS firmware only corrects
@@ -1112,6 +1115,9 @@ CONF_EXPORT_PRICE_SENSOR = "export_price_sensor"
 CONF_EXPORT_PRICE_INTEGRATION_TYPE = "export_price_integration_type"
 CONF_ZONNEPLAN_EXPORT_BONUS_ENABLED = "zonneplan_export_bonus_enabled"
 DEFAULT_ZONNEPLAN_EXPORT_BONUS_ENABLED = False
+# Until then export pays at least this share of the bare import price, by law.
+DUTCH_MINIMUM_EXPORT_END_DATE = datetime(2030, 1, 1)
+DUTCH_MINIMUM_EXPORT_SHARE = 0.5
 ZONNEPLAN_EXPORT_BONUS_RATE = 0.10
 ZONNEPLAN_EXPORT_BONUS_FIXED_EUR_PER_KWH = 0.02
 ZONNEPLAN_VAT_RATE = 0.21
