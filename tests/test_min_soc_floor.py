@@ -412,6 +412,39 @@ def test_above_floor_no_swing_no_re_evaluation():
     assert ctrl.grid_charging_active is False
 
 
+def test_a_floor_the_battery_cannot_reach_is_not_evaluated_every_cycle():
+    """PR#1117: a 100 % floor over an 80 % max SOC keeps the SOC under the band."""
+    engine, controller, calls, _state, clock = _make_initial_slot_engine(
+        forecast_configured=False, forecast_state="0", should_charge=False
+    )
+    controller._predictive_min_soc_floor = 100.0
+    controller._predictive_min_soc_floor_enabled = True
+
+    for _ in range(10):
+        asyncio.run(engine.handle_time_slot_predictive_charging())
+        clock["now"] += timedelta(seconds=2)
+    assert calls["activate"] == 1
+
+    clock["now"] += timedelta(minutes=15)
+    asyncio.run(engine.handle_time_slot_predictive_charging())
+    assert calls["activate"] == 2
+
+
+def test_crossing_the_floor_right_after_an_evaluation_is_not_delayed():
+    engine, controller, calls, _state, clock = _make_initial_slot_engine(
+        forecast_configured=False, forecast_state="0", should_charge=False
+    )
+    controller._predictive_min_soc_floor = 50.0
+    controller._predictive_min_soc_floor_enabled = True
+    asyncio.run(engine.handle_time_slot_predictive_charging())
+
+    controller.coordinators[0].data["battery_soc"] = 44.0
+    clock["now"] += timedelta(seconds=2)
+    asyncio.run(engine.handle_time_slot_predictive_charging())
+
+    assert calls["activate"] == 2
+
+
 # --- floor_recovered: stop condition when SOC climbs back to the floor -----------
 # Without this, floor_crossed starts charging but nothing ever stops it on a
 # solar-positive day (no 30% SOC drop triggers a re-eval while SOC is rising).
@@ -742,15 +775,26 @@ def test_peak_shaving_hold_still_counts_load_above_the_limit():
     assert decision["floor_active"] is True
 
 
-def _no_discharge_floor_decision(scope):
+def _no_discharge_floor_decision(scope, discharge_elsewhere=True):
     manager = _floor_manager(45.0)
-    manager._controller.config_entry.data["no_discharge_time_slots"] = [{
+    every_day = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    slots = [{
         "start_time": "00:00:00",
         "end_time": "07:00:00",
-        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "days": every_day,
         "enabled": True,
+        "allow_charge": True,
         "battery_scope": scope,
     }]
+    if discharge_elsewhere:  # what makes the night a no-discharge period
+        slots.append({
+            "start_time": "18:00:00",
+            "end_time": "22:00:00",
+            "days": every_day,
+            "allow_discharge": True,
+            "battery_scope": scope,
+        })
+    manager._controller.config_entry.data["no_discharge_time_slots"] = slots
     return manager._apply_time_slot_chronological_plan(
         {
             "should_charge": False,
@@ -768,6 +812,12 @@ def test_no_discharge_window_does_not_project_an_overnight_floor_charge():
 
     assert not decision.get("floor_active")
     assert decision["should_charge"] is False
+
+
+def test_charge_only_slot_alone_does_not_idle_the_battery_in_the_plan():
+    decision = _no_discharge_floor_decision("all", discharge_elsewhere=False)
+
+    assert decision["floor_active"] is True
 
 
 def test_per_battery_no_discharge_window_is_not_projected_fleet_wide():
@@ -1025,10 +1075,11 @@ def test_daytime_no_discharge_window_credits_only_the_solar_surplus(monkeypatch)
     # first: only the surplus may be projected as battery charge.
     manager = _floor_manager(45.0)
     manager._controller.config_entry.data["no_discharge_time_slots"] = [{
-        "start_time": "11:00:00",
-        "end_time": "17:00:00",
+        "start_time": "17:00:00",
+        "end_time": "11:00:00",
         "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
         "enabled": True,
+        "allow_discharge": True,
         "battery_scope": "all",
     }]
     now = datetime(2026, 9, 11, 10, 0, tzinfo=_FLOOR_TZ)

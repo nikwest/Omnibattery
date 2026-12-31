@@ -5,12 +5,42 @@
 ### Added
 
 - **Three-phase batteries in the three-phase protection** (PR#1111): choose *Three-phase (L1 + L2 + L3)* as the phase of a balanced three-phase battery, such as the Zonneplan Nexus, and it is limited by its most loaded phase. Thanks to @Arnoudd.
+- **Warning for a single-phase EV charger without its phase**: with the three-phase protection on, *Repairs* asks for the phase and saves it.
+- **Planned action sensor** (D#1123): what the plan does now, with the next change and its time as attributes, for your automations.
+
+### Changed
+
+- **Charging shared by efficiency** (D#1097): the battery named in *Charge priority*, or else the emptiest one, by turns, takes most of the power, and the others join when they can charge inside their efficient range. Before, the power followed the room left in each one.
+- **No separate charge order on low-sun days**: a Huawei battery no longer charges before the others because little sun is expected. To keep it first, name it in *Charge priority*.
+- ***Charge priority* has two attributes fewer**: `hours_to_full` and `thin_solar_day` are gone, because the rules they explained no longer exist. `order` stays.
+- **Shorter EV charger setup**: a new charger is saved from its own screen. *Departure times* is now an entry of *EV chargers*, and *Minimum current* moved to *Advanced settings*. With OCPP, the setup shows the address to put in the charger and fills in its ID when it calls.
+- **EV charger setup checks what you picked**: an entity in the wrong unit is refused, and so is a new charger whose entities give no value. *EV chargers* shows the charger's state and power.
+- **Weekly Full Charge waits for the cheap hours when it skips a battery**: with Dynamic Pricing, the battery that still has to reach 100 % is kept from discharging until a cheaper hour, when that costs less, and the skipped ones cover the house. Before, the plan could buy in the afternoon because waiting meant buying back all the house used in the evening.
+- **EV charger entities found by the integration's own keys** (D#1136): for V2C, Wallbox, Peblar, Zaptec and Alfen, picking the charger's device fills in the right entities instead of guessing by name. The V2C pause switch now works.
+- ***Energy to add* works without a session-energy sensor**: Omnibattery counts the car's kWh itself from the measured power, also across a restart. It needs the charger's status sensor.
+- **Accent color on the *Control* tab** (D#1141, PR#1142): the new *Appearance* card has the six colors and a picker for any other. The palette button leaves the top bar, the color you had is kept, and the charge ring always stays green, amber or red. Thanks to @JonavdBrink.
+- **Guaranteed minimum SOC up to 100 %** (PR#1117): it stopped at 90 %. Thanks to @JonavdBrink.
+
+### Fixed
+
+- **The plan reads time slots the way the control applies them**: with only charge slots it no longer counts their hours as "no discharge", and with slots that allow discharge it counts no discharge outside them. If you use discharge slots, your plan may change, usually to buy less.
+- **EV charger: a *Next departure* that has passed is no longer shown** (D#1140): the plan already ignored it, but the old date stayed visible as if it still counted.
+- **Smaller Home Assistant database** (#1144): *Lifetime Efficiency* (Anker, Venus A/D and other batteries with solar) writes far fewer states, because its kWh attributes now move in steps of 0.01 kWh, and it and four other sensors no longer store their fast-changing attributes in the history. Thanks to @jfhautenauven.
+- **Dashboard: *Arrange* moves cards on a touch screen** (D#1114): a finger could resize a card but not move it. Each card now has a handle to drag it by, in every tab.
+- **Time Slot: the plan is no longer rebuilt on every cycle when the guaranteed minimum SOC cannot be reached**, for example because it is above the maximum SOC. It is now checked again every 15 minutes.
+- **EV charger: a start the charger refused is sent again** (D#1136): if the charger refused the order to start but accepted the current, the car stayed stopped. The start now goes out again every 10 minutes while the charger reads as stopped. To stop the car yourself, choose *Off*.
+- **Temperature limit with the *Internal Temperature* entity disabled** (D#1150): the limit stopped working without a warning. The temperature is now read whenever the limit is on.
+- ***Max charge* rebuilds the plan on Zendure and Anker too** (D#1151): the plan kept the old power until its next evaluation.
+- **Solar surplus during a grid purchase goes to as few batteries as it needs**: it was split among all those that had reached their target, so 100 W became 50 W in each of two.
+- **No translation error in the log on every start** in Spanish, Catalan, German, French and Dutch.
+- **Dashboard: a status badge no longer moves text that fits** (PR#1154): in Chrome, a short text such as *Not running* could slide out of its badge, and a longer one could stay cut. Thanks to @JonavdBrink.
 
 ## [2.1.1] - Unreleased
 
 ### Fixed
 
 - **Batteries left idle after a full charge** (Venus E v2, v3 and E Max with *100% Charge Voltage Taper* on): when the battery stopped the charge by itself before showing 100 %, Omnibattery could repeat the 60-second cell measurement for hours, without controlling any battery meanwhile, and fill the balance history with low readings. It now measures once per full charge.
+- **Home Assistant 2027.1: solar forecasts of the Energy dashboard are found again** (PR#1152): with several forecasts, or a template sensor that adds them up, the plan and High-Price Sale lost all or part of the hourly forecast. Thanks to @Rustam751.
 
 ## [2.1.0] - 2026-12-29
 

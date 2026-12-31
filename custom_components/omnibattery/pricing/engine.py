@@ -350,6 +350,9 @@ SOC_RISE_PRE_SLOT = timedelta(hours=1)
 # check takes seconds, and every minute after the slot the battery covers the
 # house and the rest is bought back later.
 WEEKLY_OVERDUE_GRACE = timedelta(minutes=2)
+# Time Slot: wait before asking again while the SOC stays under the guaranteed
+# minimum and the last evaluation decided not to charge.
+FLOOR_REEVAL_INTERVAL = timedelta(minutes=15)
 
 
 class PricingManager:
@@ -2478,32 +2481,40 @@ class PricingManager:
         return [slot for slot in slots if slot.end > now and slot.start.date() == now.date()]
 
     @staticmethod
-    def _future_slot_matches_operation_block(slot: PriceSlot, operation_slot: dict) -> bool:
-        """Return whether a recurring user slot forbids discharge in ``slot``."""
-        if not operation_slot.get("enabled", True) or operation_slot.get("allow_discharge", False):
-            return False
-        days = operation_slot.get("days", [])
-        start_text = operation_slot.get("start_time")
-        end_text = operation_slot.get("end_time")
-        if not start_text or not end_text:
-            return False
-        try:
-            # HA's TimeSelector stores "HH:MM:SS"; fromisoformat takes both.
-            start = dt_time.fromisoformat(str(start_text))
-            end = dt_time.fromisoformat(str(end_text))
-        except (TypeError, ValueError):
+    def _future_slot_matches_operation_block(slot: PriceSlot, operation_slots: list[dict]) -> bool:
+        """Return whether the user's time slots forbid discharge in ``slot``."""
+        # The control's rule (_is_time_slot_allowed): discharge is restricted only
+        # once an enabled slot allows it, and then to the slots that do.
+        allowing = [
+            item for item in operation_slots
+            if item.get("enabled", True) and item.get("allow_discharge", False)
+        ]
+        # shortcut: only an "all" slot surely restricts every battery; a fleet
+        # restricted by per-battery slots alone is not projected.
+        if not any(item.get("battery_scope", "all") == "all" for item in allowing):
             return False
 
-        def matches(moment: datetime) -> bool:
-            day = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[moment.weekday()]
-            if days and day not in days:
+        def covers(operation_slot: dict) -> bool:
+            days = operation_slot.get("days", [])
+            try:
+                # HA's TimeSelector stores "HH:MM:SS"; fromisoformat takes both.
+                start = dt_time.fromisoformat(str(operation_slot.get("start_time")))
+                end = dt_time.fromisoformat(str(operation_slot.get("end_time")))
+            except ValueError:
                 return False
-            if start <= end:
-                return start <= moment.time() < end
-            return moment.time() >= start or moment.time() < end
 
-        # Checking both ends catches ordinary and cross-midnight recurring slots.
-        return matches(slot.start) or matches(slot.end - timedelta(seconds=1))
+            def matches(moment: datetime) -> bool:
+                day = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[moment.weekday()]
+                if day not in days:
+                    return False
+                if start <= end:
+                    return start <= moment.time() < end
+                return moment.time() >= start or moment.time() < end
+
+            # Checking both ends catches ordinary and cross-midnight recurring slots.
+            return matches(slot.start) or matches(slot.end - timedelta(seconds=1))
+
+        return not any(covers(item) for item in allowing)
 
     def _curtailment_operation_blocked_slots(self, slots: list[PriceSlot]) -> list[PriceSlot]:
         configured = self._controller.config_entry.data.get("no_discharge_time_slots", [])
@@ -2514,7 +2525,7 @@ class PricingManager:
         return [
             slot
             for slot in slots
-            if any(self._future_slot_matches_operation_block(slot, item) for item in configured)
+            if self._future_slot_matches_operation_block(slot, configured)
         ]
 
     def _curtailment_battery_snapshots(self) -> list[BatterySnapshot]:
@@ -4646,17 +4657,11 @@ class PricingManager:
             ) / 1000.0
             # A no-discharge window idles the battery, but not for the load
             # above the grid import cap, which overrides it (#506).
-            # ponytail: fleet-wide ("all") windows only; a per-battery window
-            # leaves the rest of the fleet discharging, so it is not projected.
             configured = getattr(
                 getattr(self._controller, "config_entry", None), "data", {}
             ).get("no_discharge_time_slots", []) or []
             if isinstance(configured, dict):
                 configured = [configured]
-            fleet_blocks = [
-                item for item in configured
-                if item.get("battery_scope", "all") == "all"
-            ]
             # Price-based discharge control idles the battery whenever the
             # slot price is at or below its threshold (#594), so those
             # intervals drain nothing either. Prices come from the full
@@ -4673,7 +4678,8 @@ class PricingManager:
             idle_kwargs = dict(
                 held_until=held_until,
                 limit_kw=limit_kw,
-                fleet_blocks=fleet_blocks,
+                # One "block": the whole list, as the rule reads all slots at once.
+                fleet_blocks=[configured],
                 block_matches=self._future_slot_matches_operation_block,
                 blocked_price_slots=blocked_price_slots,
                 tz=now.tzinfo,
@@ -5128,6 +5134,25 @@ class PricingManager:
                 if full_by is not None and len(weekly_room) < len(eligible)
                 else None
             )
+            # The skipped ones can cover the house alone while the others are
+            # kept for their charge: the plan weighs that too.
+            skipped_batteries = None
+            if full_headroom is not None:
+                skipped = [
+                    (c, battery) for c, battery in zip(eligible, fleet_batteries)
+                    if self._weekly_skips(c)
+                ]
+                skipped_discharge_w = self._fleet_discharge_limit_w([c for c, _b in skipped])
+                if skipped_discharge_w is not None:
+                    skipped_batteries = (
+                        sum(
+                            max(0.0, (soc - floor) / 100.0 * cap)
+                            for _c, (cap, soc, floor, _top) in skipped
+                        ),
+                        skipped_discharge_w / 1000.0,
+                        sum(max(0.0, float(c.effective_max_charge_power)) for c, _b in skipped)
+                        / 1000.0,
+                    )
             evaluation = yield (
                 ChronologicalEvaluationRequest(
                     now=now,
@@ -5231,6 +5256,7 @@ class PricingManager:
                     room_export_prices=room_prices,
                     full_by=full_by,
                     full_headroom_kwh=full_headroom,
+                    skipped_batteries=skipped_batteries,
                     done_headroom_kwh=(
                         sum(
                             max(0.0, min(100.0, float(c.max_soc))
@@ -9387,11 +9413,19 @@ class PricingManager:
                 if self._controller._predictive_min_soc_floor_enabled
                 else 0.0
             )
+            # A floor above what the battery can hold (its max SOC) keeps the SOC
+            # under the band for good: ask again now and then, not every cycle.
+            eval_at = getattr(self._controller, "_time_slot_eval_at", None)
             floor_crossed = (
                 not is_initial_eval and
                 floor > 0 and
                 not self._controller.grid_charging_active and
-                current_avg_soc < floor - FLOOR_HYSTERESIS_PCT
+                current_avg_soc < floor - FLOOR_HYSTERESIS_PCT and
+                (
+                    self._controller.last_evaluation_soc >= floor - FLOOR_HYSTERESIS_PCT
+                    or eval_at is None
+                    or now - eval_at >= FLOOR_REEVAL_INTERVAL
+                )
             )
             floor_recovered = (
                 not is_initial_eval and
@@ -9615,6 +9649,7 @@ class PricingManager:
                 self._controller.grid_charging_active = decision_data["should_charge"]
                 self._controller.last_evaluation_soc = current_avg_soc
                 self._controller._time_slot_eval_date = self._decision_day(now)
+                self._controller._time_slot_eval_at = now
                 self._controller._last_eval_peak_shaving_held = peak_shaving_held
                 self._controller._last_decision_data = decision_data
                 # Arms the forecast trigger on the slot's first evaluation and

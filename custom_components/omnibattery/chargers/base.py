@@ -35,6 +35,8 @@ class ChargerCapabilities:
     # Typical delay order -> measured power (settle window).
     latency_s: float = 10.0
     has_session_energy: bool = False
+    # The backend can say that no car is plugged in (otherwise one is assumed).
+    reports_presence: bool = True
 
     def amps_to_w(self, amps: float, phases: int | None = None) -> float:
         return amps * self.nominal_voltage_v * (self.phases if phases is None else phases)
@@ -98,6 +100,10 @@ class ChargerDriver(ABC):
 
     @abstractmethod
     async def resume(self) -> ChargerCommandResult: ...
+
+    def stopped(self) -> bool:
+        """The charger itself reads as stopped by an order, not just idle."""
+        return False
 
     async def take_control(self) -> None:
         """Omnibattery control was switched on."""

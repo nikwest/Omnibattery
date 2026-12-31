@@ -37,6 +37,7 @@ _LOGGER = logging.getLogger(__name__)
 _NO_CAR = frozenset({
     "disconnected", "available", "idle", "unplugged", "not connected",
     "not_connected", "no car", "no_car", "no vehicle", "no_vehicle", "off",
+    "no_ev_connected",  # Peblar cp_state
     "false", "not_home", "away", "absent",
 })
 _FAULT_SUBSTRINGS = ("fault", "error", "erratic", "fehler", "fallo", "storing")
@@ -134,6 +135,7 @@ class EntityChargerDriver(ChargerDriver):
             confirms_commands=False,
             latency_s=float(cfg.get("latency_s", 10)),
             has_session_energy=bool(cfg.get("session_energy_sensor")),
+            reports_presence=bool(cfg.get("status_sensor")),
         )
 
     def telemetry(self) -> ChargerTelemetry:
@@ -188,17 +190,27 @@ class EntityChargerDriver(ChargerDriver):
             {"entity_id": self._cfg["current_entity"], "value": value},
         )
 
+    def _stopped_state(self) -> str:
+        # A pause switch (switch_inverted: V2C) is on while the car is stopped.
+        return "on" if self._cfg.get("switch_inverted") else "off"
+
+    def stopped(self) -> bool:
+        switch = self._cfg.get("switch_entity")
+        current = self.hass.states.get(switch) if switch else None
+        return current is not None and current.state == self._stopped_state()
+
     async def pause(self) -> ChargerCommandResult:
         switch = self._cfg.get("switch_entity")
         if switch:
-            # Off and not drawing: nothing to stop. Zaptec reads off unless
+            # Stopped and not drawing: nothing to stop. Zaptec reads off unless
             # charging and rejects that stop, which counted toward the Repair.
-            current = self.hass.states.get(switch)
-            if current is not None and current.state == "off":
+            if self.stopped():
                 tel = self.telemetry()
                 if tel.power_known and tel.drawing_w <= CHARGING_POWER_W:
                     return ChargerCommandResult(True)
-            return await self._call("switch", "turn_off", {"entity_id": switch})
+            return await self._call(
+                "switch", f"turn_{self._stopped_state()}", {"entity_id": switch}
+            )
         if self.capabilities().zero_is_pause:
             return await self.set_limit(0)
         return ChargerCommandResult(False, "cannot_pause")
@@ -213,7 +225,8 @@ class EntityChargerDriver(ChargerDriver):
     async def resume(self) -> ChargerCommandResult:
         switch = self._cfg.get("switch_entity")
         if switch:
-            return await self._call("switch", "turn_on", {"entity_id": switch})
+            service = "turn_off" if self._cfg.get("switch_inverted") else "turn_on"
+            return await self._call("switch", service, {"entity_id": switch})
         return ChargerCommandResult(True, "no_switch")
 
 

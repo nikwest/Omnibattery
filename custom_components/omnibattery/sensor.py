@@ -57,6 +57,7 @@ from .energy import (
     effective_total_discharging_energy,
 )
 from .tracking.consumption_profile import INTERVAL_COUNT, INTERVAL_MINUTES
+from .tracking.daily_timeline import PLANNED_ACTIONS, planned_action
 from .sensors.aggregate_sensors import (
     AGGREGATE_SENSOR_DEFINITIONS,
     SYSTEM_BATTERY_CELL_POWER_DEFINITION,
@@ -238,6 +239,7 @@ async def async_setup_entry(
     # adding this sensor cannot make older controllers fail setup.
     if controller is not None:
         entities.append(DailyOperationTimelineSensor(controller))
+        entities.append(PlannedActionSensor(controller))
 
     if controller:
         entities.append(ActiveBatteriesSensor(hass, entry, controller, coordinators))
@@ -387,6 +389,13 @@ async def async_setup_entry(
 
 class MarstekVenusSensor(CoordinatorEntity, SensorEntity):
     """Representation of a Marstek Venus sensor."""
+
+    # #1144: the two parts of a lifetime total; the backup one moves on every
+    # poll while the backup port is in use.
+    _unrecorded_attributes = frozenset({
+        "hardware_charging_energy", "hardware_discharging_energy",
+        "backup_charging_energy", "backup_discharging_energy",
+    })
 
     def __init__(
         self, coordinator: MarstekVenusDataUpdateCoordinator, definition: dict
@@ -885,6 +894,14 @@ class ChargeDelaySensor(RestoreEntity, SensorEntity):
 
     Shows the estimated unlock time as HH:MM or current delay status.
     """
+
+    # #1144: the energy balance is recalculated all day; the "state" attribute
+    # keeps the estimated time in the history.
+    _unrecorded_attributes = frozenset({
+        "energy_needed_kwh", "remaining_solar_kwh", "remaining_consumption_kwh",
+        "net_solar_kwh", "charge_time_h", "estimated_unlock_time",
+        "projected_unlock_time", "estimated_setpoint_time",
+    })
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, controller) -> None:
         """Initialize the charge delay sensor."""
@@ -2443,6 +2460,8 @@ class ExcludedDeviceStatusSensor(SensorEntity):
     _attr_options = EXCLUDED_DEVICE_STATES
     _attr_should_poll = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # #1144: live watts, new on every poll while the device runs.
+    _unrecorded_attributes = frozenset({"power_w", "adjustment_w"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, controller, index: int) -> None:
         from .infra.entity_naming import excluded_device_name
@@ -2664,6 +2683,49 @@ class DailyOperationTimelineSensor(SensorEntity):
             "name": "Omnibattery System",
             "manufacturer": "Omnibattery",
             "model": "Multi-Battery System",
+        }
+
+
+class PlannedActionSensor(DailyOperationTimelineSensor):
+    """What the plan does now and its next change (D#1123).
+
+    Written whenever the timeline is, through the same subscription.
+    """
+
+    _attr_translation_key = "planned_action"
+    _attr_unique_id = f"{SYSTEM_UNIQUE_ID_PREFIX}planned_action"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = PLANNED_ACTIONS
+    _attr_icon = "mdi:calendar-arrow-right"
+    _attr_entity_category = None
+    _unrecorded_attributes = frozenset()
+
+    def __init__(self, controller) -> None:
+        """Initialize the planned action sensor."""
+        super().__init__(controller)
+        self.entity_id = system_entity_id("sensor", "planned_action")
+
+    def _planned(self) -> tuple[str | None, str | None, datetime | None]:
+        """Return the action now, the next one and its start."""
+        # Manual Mode does not follow the plan.
+        if self._controller.manual_mode_enabled:
+            return None, None, None
+        return planned_action(
+            _daily_operation_timeline_snapshot(self._controller), dt_util.now()
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return what the plan does now."""
+        return self._planned()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        """Return the next change of action and when it starts."""
+        _, action, start = self._planned()
+        return {
+            "next_action": action,
+            "next_action_start": start.isoformat() if start else None,
         }
 
 
