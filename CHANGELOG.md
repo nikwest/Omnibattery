@@ -25,7 +25,7 @@
 
 - **The plan reads time slots the way the control applies them**: with only charge slots it no longer counts their hours as "no discharge", and with slots that allow discharge it counts no discharge outside them. If you use discharge slots, your plan may change, usually to buy less.
 - **EV charger: a *Next departure* that has passed is no longer shown** (D#1140): the plan already ignored it, but the old date stayed visible as if it still counted.
-- **Smaller Home Assistant database** (#1144): *Lifetime Efficiency* (Anker, Venus A/D and other batteries with solar) writes far fewer states, because its kWh attributes now move in steps of 0.01 kWh, and it and four other sensors no longer store their fast-changing attributes in the history. Thanks to @jfhautenauven.
+- **Smaller Home Assistant database** (#1144): *Lifetime Efficiency* (Anker, Venus A/D and other batteries with solar) writes far fewer states, because its kWh attributes now move in steps of 0.01 kWh, and it and four other sensors no longer store their fast-changing attributes in the history. Each battery's cell voltages and *Internal Temperature* also write far fewer states: they change only when the reading moves by 2 mV or 0.2 °C. Thanks to @jfhautenauven and @elmr91.
 - **Dashboard: *Arrange* moves cards on a touch screen** (D#1114): a finger could resize a card but not move it. Each card now has a handle to drag it by, in every tab.
 - **Time Slot: the plan is no longer rebuilt on every cycle when the guaranteed minimum SOC cannot be reached**, for example because it is above the maximum SOC. It is now checked again every 15 minutes.
 - **EV charger: a start the charger refused is sent again** (D#1136): if the charger refused the order to start but accepted the current, the car stayed stopped. The start now goes out again every 10 minutes while the charger reads as stopped. To stop the car yourself, choose *Off*.
@@ -34,13 +34,18 @@
 - **Solar surplus during a grid purchase goes to as few batteries as it needs**: it was split among all those that had reached their target, so 100 W became 50 W in each of two.
 - **No translation error in the log on every start** in Spanish, Catalan, German, French and Dutch.
 - **Dashboard: a status badge no longer moves text that fits** (PR#1154): in Chrome, a short text such as *Not running* could slide out of its badge, and a longer one could stay cut. Thanks to @JonavdBrink.
+- **SolarFlow 2400 Pro at min SOC next to another battery** (#1087): when the other one starts to discharge too, the panel power passed to the house no longer drops to a few watts. Thanks to @MarcusHo93.
+- **No planned grid charge while predictive charging is off** (#1160): the dashboard could announce the next one, such as *Next: grid charge, tomorrow 02:00*, although it never ran. Thanks to @stepdes.
 
-## [2.1.1] - Unreleased
+## [2.1.1] - 2027-01-01
 
 ### Fixed
 
 - **Batteries left idle after a full charge** (Venus E v2, v3 and E Max with *100% Charge Voltage Taper* on): when the battery stopped the charge by itself before showing 100 %, Omnibattery could repeat the 60-second cell measurement for hours, without controlling any battery meanwhile, and fill the balance history with low readings. It now measures once per full charge.
 - **Home Assistant 2027.1: solar forecasts of the Energy dashboard are found again** (PR#1152): with several forecasts, or a template sensor that adds them up, the plan and High-Price Sale lost all or part of the hourly forecast. Thanks to @Rustam751.
+- **Three-phase protection leaves alone a charge the battery started by itself** (#1134): a Zendure recharging up to its minimum SOC could see that charge taken as Omnibattery's own order and then cut. Thanks to @Flash3dee.
+- **Grid charge stuck above *Maximum Grid Import* with three-phase protection on** (#1060): after the charge was stopped, the battery could be sent back to charge and never discharge the excess. Thanks to @zyzz47.
+- **Peak Shaving no longer stops a charge that just started** (#1157): below the SOC threshold with a grid target above 0 W, a battery read every few seconds could start and stop over and over. Thanks to @Giolovin.
 
 ## [2.1.0] - 2026-12-29
 
